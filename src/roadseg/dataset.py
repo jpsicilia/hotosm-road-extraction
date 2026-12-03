@@ -1,0 +1,113 @@
+"""Tile dataset: RGB image + 5 px band mask at 256 px (D5), with D6 augmentations and sampling."""
+from __future__ import annotations
+
+import os
+
+import numpy as np
+import torch
+from PIL import Image
+from torch.utils.data import Dataset, WeightedRandomSampler
+
+from .config import BAND_WIDTH_PX, CITY_SAMPLING_WEIGHT, TILE_SIZE, city_of
+from .geometry import band_mask, parse_wkt
+
+IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+
+
+def load_image(data_dir: str, tile_id: str) -> np.ndarray:
+    """uint8 (H, W, 3) RGB image from <data_dir>/images/<ID>.png."""
+    with Image.open(os.path.join(data_dir, "images", f"{tile_id}.png")) as im:
+        return np.asarray(im.convert("RGB"))
+
+
+def normalise(image: np.ndarray) -> np.ndarray:
+    """uint8 or float [0, 1] (H, W, 3) -> float32 (3, H, W) normalised with ImageNet statistics."""
+    x = image.astype(np.float32)
+    if image.dtype == np.uint8:
+        x /= 255.0
+    return ((x - IMAGENET_MEAN) / IMAGENET_STD).transpose(2, 0, 1).copy()
+
+
+def dihedral(arr: np.ndarray, k: int) -> np.ndarray:
+    """Apply one of the 8 dihedral transforms (k in 0..7) to the first two axes (H, W)."""
+    out = np.rot90(arr, k % 4, axes=(0, 1))
+    if k >= 4:
+        out = out[:, ::-1]
+    return out
+
+
+def inverse_dihedral(arr: np.ndarray, k: int) -> np.ndarray:
+    out = arr[:, ::-1] if k >= 4 else arr
+    return np.rot90(out, -(k % 4), axes=(0, 1))
+
+
+def colour_jitter(image: np.ndarray, rng: np.random.Generator, brightness: float = 0.2,
+                  contrast: float = 0.2, saturation: float = 0.2, hue_shift: float = 0.03) -> np.ndarray:
+    """Random brightness / contrast / saturation and a small per-channel shift. Float [0, 1] out."""
+    x = image.astype(np.float32) / 255.0
+    x = x * rng.uniform(1 - brightness, 1 + brightness)
+    mean = x.mean()
+    x = (x - mean) * rng.uniform(1 - contrast, 1 + contrast) + mean
+    grey = x.mean(axis=2, keepdims=True)
+    x = (x - grey) * rng.uniform(1 - saturation, 1 + saturation) + grey
+    x = x + rng.uniform(-hue_shift, hue_shift, size=3).astype(np.float32)
+    return np.clip(x, 0.0, 1.0)
+
+
+class TileDataset(Dataset):
+    """Yields dicts with `image` (3, H, W) float32, `mask` (1, H, W) float32, `id`, `mpp`.
+
+    labels: dict ID -> WKT (None for test-time datasets, in which case `mask` is omitted).
+    augment: D6 augmentations (random dihedral transform applied to image and mask, colour jitter).
+    """
+
+    def __init__(self, data_dir: str, ids: list[str], mpps: dict[str, float],
+                 labels: dict[str, str] | None = None, augment: bool = False,
+                 band_width: float = BAND_WIDTH_PX, seed: int = 0, cache_masks: bool = True):
+        self.data_dir = data_dir
+        self.ids = list(ids)
+        self.mpps = mpps
+        self.labels = labels
+        self.augment = augment
+        self.band_width = band_width
+        self.seed = seed
+        self._masks: dict[str, np.ndarray] = {}
+        self.cache_masks = cache_masks
+
+    def __len__(self) -> int:
+        return len(self.ids)
+
+    def mask(self, tile_id: str) -> np.ndarray:
+        m = self._masks.get(tile_id)
+        if m is None:
+            m = band_mask(parse_wkt(self.labels[tile_id]), self.band_width, TILE_SIZE)
+            if self.cache_masks:
+                self._masks[tile_id] = m
+        return m
+
+    def __getitem__(self, i: int) -> dict:
+        tile_id = self.ids[i]
+        image = load_image(self.data_dir, tile_id)
+        mask = self.mask(tile_id) if self.labels is not None else None
+        if self.augment:
+            # Seeded from torch so that DataLoader workers (seeded by torch) stay reproducible.
+            rng = np.random.default_rng(int(torch.randint(0, 2**31 - 1, (1,)).item()))
+            k = int(rng.integers(8))
+            image = dihedral(image, k)
+            if mask is not None:
+                mask = dihedral(mask, k)
+            image = colour_jitter(image, rng)
+        out = {"image": torch.from_numpy(normalise(np.ascontiguousarray(image))),
+               "id": tile_id, "mpp": float(self.mpps[tile_id])}
+        if mask is not None:
+            out["mask"] = torch.from_numpy(np.ascontiguousarray(mask, dtype=np.float32)[None])
+        return out
+
+
+def city_sampler(ids: list[str], mpps: dict[str, float], num_samples: int | None = None,
+                 weights: dict[str, float] = CITY_SAMPLING_WEIGHT, seed: int = 0) -> WeightedRandomSampler:
+    """D6: sample tiles with replacement, weighted by city."""
+    w = torch.tensor([weights[city_of(mpps[i])] for i in ids], dtype=torch.double)
+    g = torch.Generator().manual_seed(seed)
+    return WeightedRandomSampler(w, num_samples or len(ids), replacement=True, generator=g)

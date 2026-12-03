@@ -1,0 +1,10 @@
+numpy
+scipy
+pillow
+shapely>=2
+pandas
+scikit-learn
+torch
+torchvision
+segmentation-models-pytorch
+pytest

@@ -1,0 +1,142 @@
+"""Training: U-Net ResNet-34, BCE+Dice on 5 px bands, city-weighted sampling and D6 augmentations.
+
+The checkpoint is selected and the threshold chosen with buffered F1 at 1 m on the validation
+fold (weighted to the test city mix), never with mask F1.
+
+CLI (Kaggle): python -m roadseg.train --data-dir /kaggle/working/zindi --train-csv .../Train.csv
+              --mosaic-csv .../train_mosaic.csv --fold 0 --epochs 30 --out /kaggle/working/run
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import random
+import time
+
+import numpy as np
+import torch
+from torch.utils.data import DataLoader
+
+from .config import SEED
+from .cv import load_folds, split
+from .dataset import TileDataset, city_sampler
+from .model import BceDiceLoss, build_model
+from .predict import load_truths, predict_probs, search_threshold, truths_for
+
+
+def seed_everything(seed: int = SEED) -> None:
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    os.environ["PYTHONHASHSEED"] = str(seed)
+    torch.backends.cudnn.benchmark = False
+    torch.backends.cudnn.deterministic = True
+
+
+def _worker_init(worker_id: int) -> None:
+    s = torch.initial_seed() % 2**32
+    np.random.seed(s)
+    random.seed(s)
+
+
+def train_one_epoch(model, loader, optimizer, loss_fn, device, scaler=None, scheduler=None) -> float:
+    model.train()
+    total, n = 0.0, 0
+    for batch in loader:
+        x = batch["image"].to(device, non_blocking=True)
+        y = batch["mask"].to(device, non_blocking=True)
+        optimizer.zero_grad(set_to_none=True)
+        with torch.autocast(device_type="cuda", enabled=scaler is not None):
+            loss = loss_fn(model(x), y)
+        if scaler is not None:
+            scaler.scale(loss).backward()
+            scaler.step(optimizer)
+            scaler.update()
+        else:
+            loss.backward()
+            optimizer.step()
+        if scheduler is not None:
+            scheduler.step()
+        total += loss.item() * len(x)
+        n += len(x)
+    return total / max(n, 1)
+
+
+def evaluate(model, loader, device, labels, workers: int = 0, tta: bool = False) -> tuple[dict, list[dict]]:
+    ids, mpps, probs = [], [], []
+    for b_ids, b_mpps, p in predict_probs(model, loader, device, tta=tta):
+        ids += b_ids
+        mpps += b_mpps
+        probs += list(p)
+    return search_threshold(probs, truths_for(ids, labels), mpps, workers=workers)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--data-dir", required=True, help="folder with images/<ID>.png")
+    ap.add_argument("--train-csv", required=True)
+    ap.add_argument("--mosaic-csv", required=True)
+    ap.add_argument("--fold", type=int, default=0)
+    ap.add_argument("--epochs", type=int, default=30)
+    ap.add_argument("--batch-size", type=int, default=16)
+    ap.add_argument("--lr", type=float, default=3e-4)
+    ap.add_argument("--weight-decay", type=float, default=1e-4)
+    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--eval-every", type=int, default=1)
+    ap.add_argument("--weights-path", default=None, help="local torchvision resnet34 .pth")
+    ap.add_argument("--seed", type=int, default=SEED)
+    ap.add_argument("--out", default="run")
+    a = ap.parse_args(argv)
+
+    seed_everything(a.seed)
+    os.makedirs(a.out, exist_ok=True)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    labels, mpps = load_truths(a.train_csv)
+    folds = load_folds(a.mosaic_csv)
+    train_ids, val_ids = split(folds, a.fold)
+
+    train_ds = TileDataset(a.data_dir, train_ids, mpps, labels, augment=True)
+    val_ds = TileDataset(a.data_dir, val_ids, mpps, labels, augment=False)
+    g = torch.Generator().manual_seed(a.seed)
+    train_loader = DataLoader(train_ds, batch_size=a.batch_size,
+                              sampler=city_sampler(train_ids, mpps, seed=a.seed),
+                              num_workers=a.workers, pin_memory=device == "cuda", drop_last=True,
+                              worker_init_fn=_worker_init, generator=g, persistent_workers=a.workers > 0)
+    val_loader = DataLoader(val_ds, batch_size=a.batch_size * 2, shuffle=False, num_workers=a.workers)
+
+    model = build_model(pretrained=True, weights_path=a.weights_path).to(device)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=a.weight_decay)
+    scheduler = torch.optim.lr_scheduler.OneCycleLR(optimizer, max_lr=a.lr, epochs=a.epochs,
+                                                    steps_per_epoch=len(train_loader), pct_start=0.1)
+    scaler = torch.amp.GradScaler("cuda") if device == "cuda" else None
+    loss_fn = BceDiceLoss()
+
+    best, history = None, []
+    for epoch in range(1, a.epochs + 1):
+        t0 = time.time()
+        loss = train_one_epoch(model, train_loader, optimizer, loss_fn, device, scaler, scheduler)
+        rec = {"epoch": epoch, "train_loss": loss, "seconds": None}
+        if epoch % a.eval_every == 0 or epoch == a.epochs:
+            top, grid = evaluate(model, val_loader, device, labels, workers=a.workers)
+            rec.update(val=top, grid=grid)
+            if best is None or top["f1_test_mix"] > best["f1_test_mix"]:
+                best = {**top, "epoch": epoch}
+                torch.save({"model": model.state_dict(), "threshold": top["threshold"],
+                            "epoch": epoch, "fold": a.fold, "seed": a.seed}, os.path.join(a.out, "best.pt"))
+        rec["seconds"] = time.time() - t0
+        history.append(rec)
+        val_txt = "" if "val" not in rec else (
+            f" | val F1 {rec['val']['f1']:.4f} mix {rec['val']['f1_test_mix']:.4f} "
+            f"thr {rec['val']['threshold']:.2f} " + " ".join(f"{k[:3]} {v:.3f}" for k, v in rec['val']['f1_by_city'].items()))
+        print(f"epoch {epoch:3d} loss {loss:.4f}{val_txt} ({rec['seconds']:.0f}s)", flush=True)
+        with open(os.path.join(a.out, "history.json"), "w") as f:
+            json.dump({"args": vars(a), "best": best, "history": history}, f, indent=1)
+    torch.save({"model": model.state_dict(), "threshold": best["threshold"] if best else 0.5,
+                "epoch": a.epochs, "fold": a.fold, "seed": a.seed}, os.path.join(a.out, "last.pt"))
+    print("best", json.dumps(best))
+
+
+if __name__ == "__main__":
+    main()
