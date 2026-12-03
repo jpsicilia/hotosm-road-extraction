@@ -1,0 +1,86 @@
+# HOTOSM African Highway Segmentation (Zindi) — project context
+
+Talk to Pablo in **Spanish**. Code, comments, README and commits in **English** (D4).
+Pablo wants direct, peer-level honesty, analogies over jargon, and no unverified claims
+presented as fact: label everything as fact / estimate / inference / hypothesis.
+
+## Challenge
+- Zindi: https://zindi.world/competitions/hotosm-african-highway-segmentation
+- Closes **13 Dec 2026** (exact hour still unknown, S1). Private LB revealed 14 Dec.
+- 3 submissions/day, 80 total. Public ~28 % / private ~72 % of test. Pick 2 finals.
+- Metric: 0.5 · buffered centreline F1 (micro, 1 m) + 0.3 · APLS + 0.2 · TOPO.
+  APLS/TOPO parameters are NOT published (forum questions unanswered as of 3 Dec).
+- Submission: CSV `ID,geometry,metres_per_pixel` (last column blank), one row per test tile,
+  WKT `MULTILINESTRING` in pixel coords of the 256×256 tile, `MULTILINESTRING EMPTY` if none.
+
+## Hard rules (do not break)
+- **No test-label leakage.** Never geolocate test tiles, never use OSM / Hugging Face
+  (`hotosm/fAIr-guru-td-highways`) / any online source to get test labels or locations,
+  not even for training (official forum post, 2 Dec 2026).
+- Do not use neighbouring test images as inference context (unanswered on the forum: avoid).
+- Code and notebooks stay **private** until close (D1). Public after 14 Dec.
+- Only open-licence external data and openly available pretrained weights; **disclose them on
+  the forum** before relying on them. Fix all seeds: top 10 must reproduce the score.
+
+## Environment
+- Laptop: Ubuntu, 16 GB RAM, AMD integrated GPU → **no CUDA. Train only on Kaggle.**
+  Local is for code, tests and CPU checks. Python venv at `.venv/`.
+- Local data: `data/zindi/` (Train.csv, Test.csv, SampleSubmission.csv, VariableDefinitions.csv,
+  ATTRIBUTION.txt). Images are inside `~/Descargas/HOTOSM_Train(2).zip` and `HOTOSM_Test(2).zip`
+  (`zindi/images/<ID>.png`).
+- Kaggle private datasets: `pablosicilia/road-extrension-data-train` (note the typo) and
+  `pablosicilia/road-extension-data-test`. On Kaggle they mount under
+  `/kaggle/input/datasets/pablosicilia/<slug>/zindi`; train and test are in different folders,
+  so build a merged `DATA_DIR` with symlinks in `/kaggle/working/zindi` (11,794 images).
+- Notion project page (Spanish, the research log): page id `41c45ec2-2acf-81ce-8f60-f19249d60480`.
+  Databases there: Decisiones, Experimentos y submissions, Registro de afirmaciones, Bitácora.
+
+## Data facts (verified by our own analysis on 24 Nov)
+- Train 7,246 tiles, test 4,548; IDs disjoint and shuffled (no spatial info in IDs).
+- `metres_per_pixel` = Web Mercator zoom-19 resolution (0.2985821·cos lat), 4 decimals →
+  identifies the city (strong inference): 0.2953/0.2954 Freetown, 0.2985 Nairobi,
+  0.2477/0.2478 Stellenbosch. Train 96.5 / 2.0 / 1.5 %, test 92.0 / 4.5 / 3.5 %.
+- 23.7 % of train tiles are empty (Freetown 23–30 %, Nairobi 5 %, Stellenbosch 2 %).
+- Labels: OSM polylines clipped to the tile frame, 2 decimals. Coordinate convention: (0,0) is the
+  top-left **corner**; pixel i spans [i, i+1), so a pixel centre is i + 0.5.
+  Median 8 vertices per tile, max 108. 1 m ≈ 3.4 px (4.0 px in Stellenbosch).
+- Labels are incomplete and inconsistent (many alleys/footpaths unlabelled, others labelled);
+  forum reports some lines 1–3 m off the road and dual carriageways drawn as two lines.
+
+## Decisions (all taken 24 Nov; details in Notion)
+- **D2 validation:** StratifiedGroupKFold, 5 folds, groups = mosaics of neighbouring train tiles
+  (`data/derived/train_mosaic.csv`, column `cluster`; empty = singleton group), stratified by mpp
+  band. Day to day use fold 0 only; all 5 folds to pick finals and threshold. Report per city and a
+  total weighted to the test mix (92.0 / 4.5 / 3.5).
+- **D3:** no external data in v1 (revisit 10 Dec; then SpaceNet 3 Khartoum first).
+- **D5:** train and predict at full 256 px (the starter's 128 px round trip shifts lines ~0.5 px);
+  the vectoriser must pass the E01 round-trip test with |shift| < 0.05 px.
+- **D6:** city sampling weights Freetown 0.95, Nairobi 2.3, Stellenbosch 2.4; colour/brightness
+  augmentation, 90° rotations and flips (applied to masks too). Revert if per-city CV disagrees.
+- **D7:** ImageNet-pretrained CNN encoder that needs no licence acceptance (e.g. torchvision/timm
+  ResNet-34). DINOv3 only if organisers approve it in writing.
+- Choose the threshold with the challenge metric (buffered F1 at 1 m), never with mask F1.
+
+## Experiments so far
+- **E00** starter unchanged: public **0.18739** (24 Nov). Val loss still falling at epoch 5,
+  best threshold at the grid edge (0.15), roads predicted in only 59.6 % of test tiles.
+- **E01** round trip (perfect masks through the starter vectoriser): F1 ≈ 0.997–0.998, but a
+  systematic shift of −0.61 to −0.79 px in x and y (≈0.5 px from the 128 px step).
+- **E02** (planned): random 10 % vs mosaic fold, how much random CV inflates F1.
+- **E03** (planned): per-city label/image offset using the E01 shift estimator on model predictions.
+- Clean leaderboard reference: ~0.63 top, ~0.57 top 50, ~0.54 top half (24 Nov). Public LB now has
+  1.0/0.99 scores that are almost certainly leaks: ignore them.
+
+## Existing code (`scripts/`)
+- `eda_csv.py`, `adjacency.py` (builds `train_mosaic.csv`), `e01_round_trip.py`
+  (contains the starter's vectoriser, a pixel and a length buffered-F1, and the shift estimator),
+  `overlay_labels.py`.
+
+## Next work (in order)
+1. `src/` package: metric (buffered F1 per the challenge page; APLS/TOPO approximations clearly
+   labelled as such), CV split, dataset (5 px band masks at 256), model (U-Net + ResNet-34
+   ImageNet, e.g. segmentation-models-pytorch), training, vectoriser, predict, submission checks.
+2. `tests/`: vectoriser round trip (|shift| < 0.05 px), submission format, CV has no group overlap.
+3. Kaggle notebook built from `src/`; push and monitor with the Kaggle CLI if `~/.kaggle/kaggle.json`
+   exists (never print or commit the token).
+4. Log every experiment in Notion (hypothesis and success criterion written BEFORE running).

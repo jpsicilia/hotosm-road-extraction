@@ -1,0 +1,10 @@
+.venv/
+data/
+outputs/
+*.zip
+__pycache__/
+.pytest_cache/
+build/
+*.pt
+.claude/settings.local.json
+kaggle.json
