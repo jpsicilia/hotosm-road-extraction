@@ -2,7 +2,8 @@
 
 CLI (Kaggle): python -m roadseg.predict --data-dir DIR --test-csv Test.csv --checkpoint best.pt
               --out submission.csv [--tta]
-The threshold is read from the checkpoint (chosen on validation with buffered F1, never mask F1).
+The threshold is read from the checkpoint (chosen on validation with buffered F1 or the approximate
+combined score, never with mask F1).
 """
 from __future__ import annotations
 
@@ -17,7 +18,8 @@ from torch.utils.data import DataLoader
 from .config import city_of
 from .dataset import TileDataset
 from .geometry import parse_wkt
-from .metric import LengthCounts, tile_counts, weighted_total
+from .metric import (LengthCounts, apls_tile, combined_score, mean_defined, tile_counts, topo_tile,
+                     weighted_total)
 from .model import build_model
 from .submission import write_submission
 from .vectorize import vectorize
@@ -62,26 +64,74 @@ def vectorize_many(probs: list[np.ndarray], threshold: float, workers: int = 0) 
     return [_vectorize_prob(j) for j in jobs]
 
 
-def score_threshold(probs, truths, mpps, threshold: float, workers: int = 0) -> dict:
-    """Buffered F1 overall, per city and weighted to the test mix, for one threshold."""
-    preds = vectorize_many(probs, threshold, workers)
-    per_city: dict[str, LengthCounts] = {}
+SELECT_KEYS = {"f1": "f1_test_mix", "combined": "combined_test_mix"}
+
+
+def _score_tile(args):
+    """Worker: vectorise one probability map and score it against the truth."""
+    prob, truth, mpp, threshold, topology = args
+    prob = prob.astype(np.float32)
+    pred = vectorize(prob >= threshold, field=prob)
+    out = {"counts": tile_counts(pred, truth, mpp)}
+    if topology:
+        out["apls"] = apls_tile(pred, truth, mpp)
+        out["topo"] = topo_tile(pred, truth, mpp)
+    return out
+
+
+def score_threshold(probs, truths, mpps, threshold: float, workers: int = 0,
+                    topology: bool = False) -> dict:
+    """Buffered F1 overall, per city and weighted to the test mix, for one threshold.
+
+    topology=True also computes the APPROXIMATE APLS / TOPO (metric.py) and the approximate
+    combined score 0.5 F1 + 0.3 APLS + 0.2 TOPO, per city and weighted to the test mix.
+    """
+    jobs = [(p, t, m, threshold, topology) for p, t, m in zip(probs, truths, mpps)]
+    if workers and workers > 1:
+        with ProcessPoolExecutor(max_workers=workers) as ex:
+            tiles = list(ex.map(_score_tile, jobs, chunksize=8))
+    else:
+        tiles = [_score_tile(j) for j in jobs]
     total = LengthCounts()
-    for p, t, m in zip(preds, truths, mpps):
-        c = tile_counts(p, t, m)
-        total += c
-        per_city.setdefault(city_of(m), LengthCounts())
-        per_city[city_of(m)] += c
+    per_city: dict[str, LengthCounts] = {}
+    by_city_tiles: dict[str, list] = {}
+    for r, m in zip(tiles, mpps):
+        c = city_of(m)
+        total += r["counts"]
+        per_city.setdefault(c, LengthCounts())
+        per_city[c] += r["counts"]
+        by_city_tiles.setdefault(c, []).append(r)
     city_f1 = {k: v.f1 for k, v in per_city.items()}
-    return {"threshold": float(threshold), "f1": total.f1, "precision": total.precision,
-            "recall": total.recall, "f1_by_city": city_f1, "f1_test_mix": weighted_total(city_f1)}
+    row = {"threshold": float(threshold), "f1": total.f1, "precision": total.precision,
+           "recall": total.recall, "f1_by_city": city_f1, "f1_test_mix": weighted_total(city_f1)}
+    if topology:
+        apls = mean_defined(r["apls"] for r in tiles)
+        topo = mean_defined(r["topo"] for r in tiles)
+        city_apls = {c: mean_defined(r["apls"] for r in rs) for c, rs in by_city_tiles.items()}
+        city_topo = {c: mean_defined(r["topo"] for r in rs) for c, rs in by_city_tiles.items()}
+        city_comb = {c: combined_score(city_f1[c], city_apls[c], city_topo[c]) for c in city_f1}
+        row.update(apls_approx=apls, topo_approx=topo, combined_approx=combined_score(total.f1, apls, topo),
+                   apls_by_city=city_apls, topo_by_city=city_topo, combined_by_city=city_comb,
+                   combined_test_mix=weighted_total(city_comb))
+    return row
 
 
 def search_threshold(probs, truths, mpps, thresholds=DEFAULT_THRESHOLDS, workers: int = 0,
-                     key: str = "f1_test_mix") -> tuple[dict, list[dict]]:
-    """Pick the threshold that maximises buffered F1 (weighted to the test city mix by default)."""
-    rows = [score_threshold(probs, truths, mpps, t, workers) for t in thresholds]
-    return max(rows, key=lambda r: r[key]), rows
+                     select_by: str = "f1", report_topology: bool = True) -> tuple[dict, list[dict]]:
+    """Pick the threshold maximising buffered F1 ("f1", default) or the APPROXIMATE combined
+    score ("combined"), both weighted to the test city mix.
+
+    With select_by="f1" the approximate APLS/TOPO are computed only for the chosen threshold
+    (if report_topology), since they cost about 20 ms per tile.
+    """
+    key = SELECT_KEYS[select_by]
+    topo_all = select_by == "combined"
+    rows = [score_threshold(probs, truths, mpps, t, workers, topology=topo_all) for t in thresholds]
+    best = max(rows, key=lambda r: r[key])
+    if not topo_all and report_topology:
+        best = score_threshold(probs, truths, mpps, best["threshold"], workers, topology=True)
+        rows = [best if r["threshold"] == best["threshold"] else r for r in rows]
+    return best, rows
 
 
 def load_truths(train_csv: str) -> tuple[dict[str, str], dict[str, float]]:

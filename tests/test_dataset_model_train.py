@@ -127,3 +127,13 @@ def test_threshold_search_on_perfect_probabilities():
     probs = [band_mask(t).astype(np.float32) for t in truths]
     best, _ = search_threshold(probs, truths, list(MPPS.values()), thresholds=(0.3, 0.5))
     assert best["f1"] > 0.99
+    assert best["apls_approx"] > 0.95 and "combined_test_mix" in best  # reported at the chosen threshold
+
+
+def test_threshold_search_by_combined_score():
+    truths = [parse_wkt(w) for w in WKTS.values()]
+    probs = [band_mask(t).astype(np.float32) * 0.6 for t in truths]  # only thresholds <= 0.6 see roads
+    best, grid = search_threshold(probs, truths, list(MPPS.values()), thresholds=(0.5, 0.7), select_by="combined")
+    assert best["threshold"] == 0.5
+    assert all("combined_test_mix" in r for r in grid)
+    assert grid[1]["combined_test_mix"] == 0.0

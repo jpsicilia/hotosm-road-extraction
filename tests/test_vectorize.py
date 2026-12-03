@@ -52,6 +52,21 @@ def test_round_trip_shift_per_city(train_rows, city):
     assert np.all(np.abs(shift) < MAX_SHIFT_PX), shift
 
 
+def test_round_trip_keeps_graph_connected(train_rows):
+    """Refinement must not split traces at junctions (it did once: approx APLS 0.78 instead of 0.98)."""
+    from roadseg.metric import apls_tile, mean_defined, topo_tile
+    sel = train_rows.sample(300, random_state=1)
+    apls, topo = [], []
+    for wkt, mpp in zip(sel["geometry"], sel["metres_per_pixel"].astype(float)):
+        gt = parse_wkt(wkt)
+        pr = vectorize(band_mask(gt, 5.0))
+        apls.append(apls_tile(pr, gt, mpp))
+        topo.append(topo_tile(pr, gt, mpp))
+    a, t = mean_defined(apls), mean_defined(topo)
+    print(f"\nround trip approx APLS={a:.4f} TOPO={t:.4f} on {len(sel)} tiles")
+    assert a > 0.95 and t > 0.93
+
+
 def test_round_trip_synthetic_lines():
     """Random straight lines with sub-pixel offsets and all orientations."""
     rng = np.random.default_rng(0)

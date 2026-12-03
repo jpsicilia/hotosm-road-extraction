@@ -149,11 +149,26 @@ def vectorize(binary: np.ndarray, min_component_pixels: int = MIN_COMPONENT_PIXE
     keep[0] = False
     if refine:
         f = binary.astype(np.float64) if field is None else np.where(binary, field, 0.0).astype(np.float64)
-    lines = []
-    for trace in paths(keep[components]):
+    traces = list(paths(keep[components]))
+    point_lists = []
+    for trace in traces:
         pts = np.array([(col + 0.5, row + 0.5) for row, col in trace], dtype=np.float64)
-        if refine:
-            pts = refine_trace(pts, f)
+        point_lists.append(refine_trace(pts, f) if refine else pts)
+    if refine:
+        # Traces meeting at a junction (or closing a loop) share their end pixel. Refining each
+        # trace on its own moves that shared end differently and disconnects the graph (APLS
+        # dropped from 0.94 to 0.78 on the round trip), so give all of them the mean position.
+        ends: dict[tuple, list] = {}
+        for k, trace in enumerate(traces):
+            for idx in (0, len(trace) - 1):
+                ends.setdefault(tuple(trace[idx]), []).append((k, idx))
+        for members in ends.values():
+            if len(members) > 1:
+                mean = np.mean([point_lists[k][idx] for k, idx in members], axis=0)
+                for k, idx in members:
+                    point_lists[k][idx] = mean
+    lines = []
+    for pts in point_lists:
         line = LineString(pts).simplify(simplify_tolerance)
         if line.length > 0:
             lines.append(line)

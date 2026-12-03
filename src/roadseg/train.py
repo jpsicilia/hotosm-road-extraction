@@ -1,7 +1,8 @@
 """Training: U-Net ResNet-34, BCE+Dice on 5 px bands, city-weighted sampling and D6 augmentations.
 
-The checkpoint is selected and the threshold chosen with buffered F1 at 1 m on the validation
-fold (weighted to the test city mix), never with mask F1.
+The checkpoint is selected and the threshold chosen on the validation fold (weighted to the test
+city mix) with buffered F1 at 1 m (default) or the APPROXIMATE combined score
+(--select-by combined), never with mask F1.
 
 CLI (Kaggle): python -m roadseg.train --data-dir /kaggle/working/zindi --train-csv .../Train.csv
               --mosaic-csv .../train_mosaic.csv --fold 0 --epochs 30 --out /kaggle/working/run
@@ -22,7 +23,7 @@ from .config import SEED
 from .cv import load_folds, split
 from .dataset import TileDataset, city_sampler
 from .model import BceDiceLoss, build_model
-from .predict import load_truths, predict_probs, search_threshold, truths_for
+from .predict import SELECT_KEYS, load_truths, predict_probs, search_threshold, truths_for
 
 
 def seed_everything(seed: int = SEED) -> None:
@@ -64,13 +65,15 @@ def train_one_epoch(model, loader, optimizer, loss_fn, device, scaler=None, sche
     return total / max(n, 1)
 
 
-def evaluate(model, loader, device, labels, workers: int = 0, tta: bool = False) -> tuple[dict, list[dict]]:
+def evaluate(model, loader, device, labels, workers: int = 0, tta: bool = False,
+             select_by: str = "f1", report_topology: bool = True) -> tuple[dict, list[dict]]:
     ids, mpps, probs = [], [], []
     for b_ids, b_mpps, p in predict_probs(model, loader, device, tta=tta):
         ids += b_ids
         mpps += b_mpps
         probs += list(p)
-    return search_threshold(probs, truths_for(ids, labels), mpps, workers=workers)
+    return search_threshold(probs, truths_for(ids, labels), mpps, workers=workers,
+                            select_by=select_by, report_topology=report_topology)
 
 
 def main(argv=None):
@@ -86,6 +89,12 @@ def main(argv=None):
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--eval-every", type=int, default=1)
     ap.add_argument("--weights-path", default=None, help="local torchvision resnet34 .pth")
+    ap.add_argument("--select-by", choices=sorted(SELECT_KEYS), default="f1",
+                    help="checkpoint/threshold criterion: buffered F1 or APPROXIMATE combined score")
+    ap.add_argument("--no-topology-report", action="store_true",
+                    help="skip approximate APLS/TOPO at the chosen threshold (faster epochs)")
+    ap.add_argument("--limit-train", type=int, default=0, help="debug: use only N training tiles")
+    ap.add_argument("--limit-val", type=int, default=0, help="debug: use only N validation tiles")
     ap.add_argument("--seed", type=int, default=SEED)
     ap.add_argument("--out", default="run")
     a = ap.parse_args(argv)
@@ -96,6 +105,13 @@ def main(argv=None):
     labels, mpps = load_truths(a.train_csv)
     folds = load_folds(a.mosaic_csv)
     train_ids, val_ids = split(folds, a.fold)
+    if a.limit_train:
+        train_ids = train_ids[:a.limit_train]
+    if a.limit_val:
+        val_ids = val_ids[:a.limit_val]
+    key = SELECT_KEYS[a.select_by]
+    print(f"device {device} | fold {a.fold}: {len(train_ids)} train, {len(val_ids)} val tiles | "
+          f"select by {key}", flush=True)
 
     train_ds = TileDataset(a.data_dir, train_ids, mpps, labels, augment=True)
     val_ds = TileDataset(a.data_dir, val_ids, mpps, labels, augment=False)
@@ -119,22 +135,27 @@ def main(argv=None):
         loss = train_one_epoch(model, train_loader, optimizer, loss_fn, device, scaler, scheduler)
         rec = {"epoch": epoch, "train_loss": loss, "seconds": None}
         if epoch % a.eval_every == 0 or epoch == a.epochs:
-            top, grid = evaluate(model, val_loader, device, labels, workers=a.workers)
+            top, grid = evaluate(model, val_loader, device, labels, workers=a.workers,
+                                 select_by=a.select_by, report_topology=not a.no_topology_report)
             rec.update(val=top, grid=grid)
-            if best is None or top["f1_test_mix"] > best["f1_test_mix"]:
+            if best is None or top[key] > best[key]:
                 best = {**top, "epoch": epoch}
                 torch.save({"model": model.state_dict(), "threshold": top["threshold"],
-                            "epoch": epoch, "fold": a.fold, "seed": a.seed}, os.path.join(a.out, "best.pt"))
+                            "select_by": a.select_by, "epoch": epoch, "fold": a.fold, "seed": a.seed},
+                           os.path.join(a.out, "best.pt"))
         rec["seconds"] = time.time() - t0
         history.append(rec)
         val_txt = "" if "val" not in rec else (
             f" | val F1 {rec['val']['f1']:.4f} mix {rec['val']['f1_test_mix']:.4f} "
-            f"thr {rec['val']['threshold']:.2f} " + " ".join(f"{k[:3]} {v:.3f}" for k, v in rec['val']['f1_by_city'].items()))
+            f"thr {rec['val']['threshold']:.2f} " + " ".join(f"{k[:3]} {v:.3f}" for k, v in rec['val']['f1_by_city'].items())
+            + ("" if "combined_test_mix" not in rec["val"] else
+               f" | approx APLS {rec['val']['apls_approx']:.3f} TOPO {rec['val']['topo_approx']:.3f} "
+               f"combined mix {rec['val']['combined_test_mix']:.4f}"))
         print(f"epoch {epoch:3d} loss {loss:.4f}{val_txt} ({rec['seconds']:.0f}s)", flush=True)
         with open(os.path.join(a.out, "history.json"), "w") as f:
             json.dump({"args": vars(a), "best": best, "history": history}, f, indent=1)
     torch.save({"model": model.state_dict(), "threshold": best["threshold"] if best else 0.5,
-                "epoch": a.epochs, "fold": a.fold, "seed": a.seed}, os.path.join(a.out, "last.pt"))
+                "select_by": a.select_by, "epoch": a.epochs, "fold": a.fold, "seed": a.seed}, os.path.join(a.out, "last.pt"))
     print("best", json.dumps(best))
 
 
