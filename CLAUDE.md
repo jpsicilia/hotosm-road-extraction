@@ -71,10 +71,17 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
 - Clean leaderboard reference: ~0.63 top, ~0.57 top 50, ~0.54 top half (24 Nov). Public LB now has
   1.0/0.99 scores that are almost certainly leaks: ignore them.
 
-## Existing code (`scripts/`)
-- `eda_csv.py`, `adjacency.py` (builds `train_mosaic.csv`), `e01_round_trip.py`
+## Existing code
+- `scripts/`: `eda_csv.py`, `adjacency.py` (builds `train_mosaic.csv`), `e01_round_trip.py`
   (contains the starter's vectoriser, a pixel and a length buffered-F1, and the shift estimator),
   `overlay_labels.py`.
+- `src/roadseg/` (3 Dec): config, geometry (symmetric band masks), metric (buffered F1, shift
+  estimator, APPROXIMATE APLS/TOPO/combined), cv (D2), dataset, model, train, predict, vectorize,
+  submission. Run tests with `.venv/bin/python -m pytest tests`.
+- Vectoriser facts (3 Dec, measured): starter Zhang–Suen thinning is biased ~−0.2 px even at 256 px;
+  sub-pixel centring along the normal fixes it (round trip +0.02 px). Traces sharing a junction must
+  share the refined end point, or the graph disconnects (approx APLS 0.78 instead of 0.98).
+- `kaggle/`: `upload_src.sh` (private code dataset), `make_notebook.py --mode smoke|full`.
 
 ## Next work (in order)
 1. `src/` package: metric (buffered F1 per the challenge page; APLS/TOPO approximations clearly
