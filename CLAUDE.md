@@ -59,9 +59,10 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   augmentation, 90° rotations and flips (applied to masks too). Revert if per-city CV disagrees.
 - **D7** (changed 3 Dec): ImageNet-pretrained CNN encoder that needs no licence acceptance
   (torchvision ResNet-34, the default) **or DINOv2** (Apache 2.0; `--encoder dinov2_vits14`, weights via
-  timm `vit_small_patch14_dinov2.lvd142m`). Condition: DINOv2 must be declared on the forum first;
-  Pablo does that. **Do not launch DINOv2 runs until Pablo confirms it is declared.** DINOv3 only if
-  organisers approve it in writing.
+  timm `vit_small_patch14_dinov2.lvd142m`). Condition (declare on the forum first) met:
+  Pablo declared DINOv2 on the forum on 4 Dec. DINOv2 runs use their own Kaggle kernel
+  `hotosm-roadseg-dinov2` (`make_notebook.py --mode dinov2`), never `hotosm-roadseg-train`.
+  DINOv3 only if organisers approve it in writing.
 - Choose the threshold with the challenge metric (buffered F1 at 1 m), never with mask F1.
 
 ## Experiments so far

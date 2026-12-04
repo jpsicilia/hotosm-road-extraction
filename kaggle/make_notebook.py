@@ -165,6 +165,8 @@ display(sub.head())
 
 TRAIN_KERNEL = f"{OWNER}/hotosm-roadseg-train"
 PROBS_KERNEL = f"{OWNER}/hotosm-roadseg-probs"
+# DINOv2 runs go to their own kernel, so they never overwrite the ResNet run's best.pt (E04).
+DINOV2_KERNEL = f"{OWNER}/hotosm-roadseg-dinov2"
 PROBS_CELLS = [
     ("markdown", """# HOTOSM road segmentation: probabilities only (no training)
 
@@ -268,9 +270,12 @@ def main():
                     help="probs: no training, probabilities from the train kernel's best.pt")
     a = ap.parse_args()
     probs = a.mode == "probs"
-    out = os.path.join(HERE, "notebook_probs" if probs else "notebook")
-    code_file = "hotosm_probs.ipynb" if probs else "hotosm_train.ipynb"
-    kernel = PROBS_KERNEL if probs else TRAIN_KERNEL
+    if probs:
+        out, code_file, kernel = os.path.join(HERE, "notebook_probs"), "hotosm_probs.ipynb", PROBS_KERNEL
+    elif a.mode == "dinov2":
+        out, code_file, kernel = os.path.join(HERE, "notebook_dinov2"), "hotosm_train.ipynb", DINOV2_KERNEL
+    else:
+        out, code_file, kernel = os.path.join(HERE, "notebook"), "hotosm_train.ipynb", TRAIN_KERNEL
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, code_file), "w") as f:
         json.dump(build(a.mode), f, indent=1)
