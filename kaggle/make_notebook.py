@@ -125,6 +125,19 @@ def run(cmd):
     if p.wait() != 0:
         raise RuntimeError(f"command failed with code {p.returncode}")
 
+# Pre-read every image once so epoch 1 measures compute, not cold disk reads. E04's epoch 1 took
+# 1923 s vs a 147 s median, which would make the --max-hours projection after epoch 1 meaningless.
+import time
+from concurrent.futures import ThreadPoolExecutor
+def _read(path):
+    with open(path, "rb") as fh:
+        return len(fh.read())
+t0 = time.time()
+paths = [f"{DATA_DIR}/images/{n}" for n in os.listdir(f"{DATA_DIR}/images")]
+with ThreadPoolExecutor(16) as ex:
+    nbytes = sum(ex.map(_read, paths))
+print(f"pre-read {len(paths)} images, {nbytes / 2**30:.2f} GiB in {time.time() - t0:.0f} s", flush=True)
+
 OUT = "/kaggle/working/run"
 run([sys.executable, "-m", "roadseg.train", "--data-dir", DATA_DIR, "--train-csv", f"{DATA_DIR}/Train.csv",
      "--mosaic-csv", MOSAIC_CSV, "--fold", str(FOLD), "--epochs", str(EPOCHS), "--batch-size", str(BATCH_SIZE),
