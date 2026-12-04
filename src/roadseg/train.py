@@ -91,6 +91,8 @@ def main(argv=None):
     ap.add_argument("--weights-path", default=None, help="local pretrained encoder weights")
     ap.add_argument("--encoder", choices=ENCODERS, default="resnet34",
                     help="dinov2_vits14 (D7): only once DINOv2 is declared on the forum")
+    ap.add_argument("--vit-input", type=int, default=448,
+                    help="dinov2 only: tile resized to this (multiple of 14; 448 -> 8 px/token, 336 -> 10.7)")
     ap.add_argument("--encoder-lr-mult", type=float, default=1.0,
                     help="encoder learning rate = lr * this (e.g. 0.1 for a ViT); 1.0 = one group")
     ap.add_argument("--save-val-probs", default=None,
@@ -101,6 +103,8 @@ def main(argv=None):
                     help="skip approximate APLS/TOPO at the chosen threshold (faster epochs)")
     ap.add_argument("--limit-train", type=int, default=0, help="debug: use only N training tiles")
     ap.add_argument("--limit-val", type=int, default=0, help="debug: use only N validation tiles")
+    ap.add_argument("--max-hours", type=float, default=0.0,
+                    help="after epoch 1, stop if epochs x (epoch 1 time) exceeds this many hours (0 = off)")
     ap.add_argument("--seed", type=int, default=SEED)
     ap.add_argument("--out", default="run")
     a = ap.parse_args(argv)
@@ -128,7 +132,8 @@ def main(argv=None):
                               worker_init_fn=_worker_init, generator=g, persistent_workers=a.workers > 0)
     val_loader = DataLoader(val_ds, batch_size=a.batch_size * 2, shuffle=False, num_workers=a.workers)
 
-    model = build_model(pretrained=True, weights_path=a.weights_path, encoder=a.encoder).to(device)
+    model = build_model(pretrained=True, weights_path=a.weights_path, encoder=a.encoder,
+                        vit_input=a.vit_input).to(device)
     if a.encoder_lr_mult == 1.0:
         groups, max_lr = [{"params": list(model.parameters())}], a.lr
     else:
@@ -143,6 +148,7 @@ def main(argv=None):
     loss_fn = BceDiceLoss()
 
     best, history = None, []
+    t_start = time.time()
     for epoch in range(1, a.epochs + 1):
         t0 = time.time()
         loss = train_one_epoch(model, train_loader, optimizer, loss_fn, device, scaler, scheduler)
@@ -154,6 +160,7 @@ def main(argv=None):
             if best is None or top[key] > best[key]:
                 best = {**top, "epoch": epoch}
                 torch.save({"model": model.state_dict(), "threshold": top["threshold"], "encoder": a.encoder,
+                            "vit_input": a.vit_input,
                             "select_by": a.select_by, "epoch": epoch, "fold": a.fold, "seed": a.seed},
                            os.path.join(a.out, "best.pt"))
         rec["seconds"] = time.time() - t0
@@ -167,8 +174,16 @@ def main(argv=None):
         print(f"epoch {epoch:3d} loss {loss:.4f}{val_txt} ({rec['seconds']:.0f}s)", flush=True)
         with open(os.path.join(a.out, "history.json"), "w") as f:
             json.dump({"args": vars(a), "best": best, "history": history}, f, indent=1)
+        if epoch == 1:
+            # Epoch 1 includes cold-cache image reads, so this projection errs on the high side.
+            projected_h = (time.time() - t_start) * a.epochs / 3600
+            print(f"PROJECTION after epoch 1: {a.epochs} epochs ~ {projected_h:.2f} h of training "
+                  f"(+ prediction){f' | limit {a.max_hours:.1f} h' if a.max_hours else ''}", flush=True)
+            if a.max_hours and projected_h > a.max_hours:
+                raise SystemExit(f"STOPPED: projected {projected_h:.2f} h > --max-hours {a.max_hours:.1f}. "
+                                 f"Reduce epochs or input size and relaunch.")
     torch.save({"model": model.state_dict(), "threshold": best["threshold"] if best else 0.5,
-                "encoder": a.encoder, "select_by": a.select_by, "epoch": a.epochs, "fold": a.fold, "seed": a.seed}, os.path.join(a.out, "last.pt"))
+                "encoder": a.encoder, "vit_input": a.vit_input, "select_by": a.select_by, "epoch": a.epochs, "fold": a.fold, "seed": a.seed}, os.path.join(a.out, "last.pt"))
     print("best", json.dumps(best))
     if a.save_val_probs and best is not None:
         ckpt = torch.load(os.path.join(a.out, "best.pt"), map_location=device, weights_only=True)

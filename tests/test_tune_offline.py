@@ -91,3 +91,13 @@ def test_dinov2_encoder_builds_without_download():
     assert any(True for _ in model.encoder.parameters())
     with pytest.raises(ValueError):
         build_model(pretrained=False, encoder="nope")
+
+
+@pytest.mark.parametrize("size", [336, 448])
+def test_dinov2_input_sizes(size):
+    from roadseg.model import build_model
+    model = build_model(pretrained=False, encoder="dinov2_vits14", vit_input=size).eval()
+    with torch.no_grad():
+        assert model(torch.zeros(1, 3, 256, 256)).shape == (1, 1, 256, 256)
+    with pytest.raises(ValueError):
+        build_model(pretrained=False, encoder="dinov2_vits14", vit_input=300)

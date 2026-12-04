@@ -47,11 +47,14 @@ class DinoV2Seg(torch.nn.Module):
     full-resolution image supplies the fine detail through U-Net style skips.
     """
 
-    def __init__(self, pretrained: bool = True, weights_path: str | None = None):
+    def __init__(self, pretrained: bool = True, weights_path: str | None = None, input_size: int = DINOV2_INPUT):
         super().__init__()
         import timm
+        if input_size % 14:
+            raise ValueError(f"ViT input size must be a multiple of the 14 px patch, got {input_size}")
+        self.input_size = input_size
         overlay = {"file": weights_path} if weights_path else None
-        self.encoder = timm.create_model(DINOV2_TIMM_NAME, pretrained=pretrained, img_size=DINOV2_INPUT,
+        self.encoder = timm.create_model(DINOV2_TIMM_NAME, pretrained=pretrained, img_size=input_size,
                                          num_classes=0, pretrained_cfg_overlay=overlay)
         dim = self.encoder.embed_dim
         self.fuse = torch.nn.Sequential(torch.nn.Conv2d(dim * len(DINOV2_LAYERS), 256, 1, bias=False),
@@ -70,10 +73,10 @@ class DinoV2Seg(torch.nn.Module):
         s1 = self.stem1(x)
         s2 = self.stem2(s1)
         s4 = self.stem4(s2)
-        xv = F.interpolate(x, size=(DINOV2_INPUT, DINOV2_INPUT), mode="bilinear", align_corners=False)
+        xv = F.interpolate(x, size=(self.input_size, self.input_size), mode="bilinear", align_corners=False)
         feats = self.encoder.forward_intermediates(xv, indices=list(DINOV2_LAYERS), output_fmt="NCHW",
                                                    intermediates_only=True)
-        f = self.fuse(torch.cat(feats, dim=1))  # (B, 256, 32, 32) = 1/8 of a 256 px tile
+        f = self.fuse(torch.cat(feats, dim=1))  # (B, 256, n, n), n = input_size / 14 (32 at 448, 24 at 336)
         f = F.interpolate(f, size=s4.shape[-2:], mode="bilinear", align_corners=False)
         f = self.dec4(torch.cat([f, s4], 1))
         f = F.interpolate(f, size=s2.shape[-2:], mode="bilinear", align_corners=False)
@@ -83,7 +86,7 @@ class DinoV2Seg(torch.nn.Module):
 
 
 def build_model(pretrained: bool = True, weights_path: str | None = None,
-                encoder: str = "resnet34") -> torch.nn.Module:
+                encoder: str = "resnet34", vit_input: int = DINOV2_INPUT) -> torch.nn.Module:
     """Single-channel logits (B, 1, H, W) for the road band. `model.encoder` is the pretrained part."""
     if encoder == "resnet34":
         model = smp.Unet(encoder_name="resnet34", encoder_weights=None, in_channels=3, classes=1)
@@ -91,7 +94,7 @@ def build_model(pretrained: bool = True, weights_path: str | None = None,
             load_torchvision_resnet34(model.encoder, weights_path)
         return model
     if encoder == "dinov2_vits14":
-        return DinoV2Seg(pretrained=pretrained, weights_path=weights_path)
+        return DinoV2Seg(pretrained=pretrained, weights_path=weights_path, input_size=vit_input)
     raise ValueError(f"unknown encoder {encoder!r}; choose from {ENCODERS}")
 
 

@@ -173,3 +173,26 @@ def test_train_and_predict_cli_save_probs(data_dir, tmp_path, monkeypatch):
                       "--close-gaps-m", "3", "--prune-spurs-m", "2"])
     assert load_probs(str(test_npz))[0] == ids
     assert not check_submission(str(sub), ids)
+
+
+def test_train_stops_when_projection_exceeds_max_hours(data_dir, tmp_path, monkeypatch):
+    import json
+
+    import pandas as pd
+    from roadseg import model as model_mod
+    from roadseg import train as train_mod
+
+    ids = list(WKTS)
+    monkeypatch.setattr(train_mod, "load_folds", lambda path: None)
+    monkeypatch.setattr(train_mod, "split", lambda folds, fold: (ids, ids))
+    real_build = model_mod.build_model
+    monkeypatch.setattr(train_mod, "build_model", lambda pretrained=True, **kw: real_build(pretrained=False, **kw))
+    csv = tmp_path / "Train.csv"
+    pd.DataFrame({"ID": ids, "geometry": [WKTS[i] for i in ids],
+                  "metres_per_pixel": [f"{MPPS[i]:.4f}" for i in ids]}).to_csv(csv, index=False)
+    run = tmp_path / "run"
+    with pytest.raises(SystemExit, match="projected"):
+        train_mod.main(["--data-dir", data_dir, "--train-csv", str(csv), "--mosaic-csv", "unused", "--epochs", "1000",
+                        "--batch-size", "2", "--workers", "0", "--no-topology-report", "--out", str(run),
+                        "--max-hours", "1e-6"])
+    assert len(json.load(open(run / "history.json"))["history"]) == 1  # epoch 1 is kept on disk

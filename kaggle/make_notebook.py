@@ -18,12 +18,14 @@ SRC_DATASET = f"{OWNER}/hotosm-roadseg-src"
 DATASETS = [f"{OWNER}/road-extrension-data-train",  # sic: the typo is in the real slug
             f"{OWNER}/road-extension-data-test", SRC_DATASET]
 _BASE = {"SELECT_BY": "f1", "USE_TTA": False, "ENCODER": "resnet34", "ENCODER_LR_MULT": 1.0,
-         "LR": 3e-4, "SAVE_PROBS": True, "CLOSE_GAPS_M": 0.0, "PRUNE_SPURS_M": 0.0}
+         "LR": 3e-4, "SAVE_PROBS": True, "CLOSE_GAPS_M": 0.0, "PRUNE_SPURS_M": 0.0, "MAX_HOURS": 0.0,
+         "VIT_INPUT": 448}
 MODES = {
     "smoke": {**_BASE, "EPOCHS": 2},
     "full": {**_BASE, "EPOCHS": 30},
     # D7 (3 Dec): allowed, but only after DINOv2 is declared on the forum.
-    "dinov2": {**_BASE, "EPOCHS": 30, "ENCODER": "dinov2_vits14", "ENCODER_LR_MULT": 0.1},
+    # MAX_HOURS: stop after epoch 1 if the projected training time is longer (Pablo, 4 Dec: ~10 h).
+    "dinov2": {**_BASE, "EPOCHS": 30, "ENCODER": "dinov2_vits14", "ENCODER_LR_MULT": 0.1, "MAX_HOURS": 10.0},
 }
 
 CELLS = [
@@ -41,9 +43,11 @@ SELECT_BY = "{SELECT_BY}"  # "f1" (default, buffered F1 at 1 m) or "combined" (a
 USE_TTA = {USE_TTA}  # 8-way TTA at test time; the threshold is chosen WITHOUT TTA, so keep False until validated
 ENCODER = "{ENCODER}"  # "resnet34" or "dinov2_vits14" (D7; DINOv2 only once declared on the forum)
 ENCODER_LR_MULT = {ENCODER_LR_MULT}  # encoder lr = LR * this
+VIT_INPUT = {VIT_INPUT}  # dinov2 only: 448 (8 px/token) or 336 (10.7 px/token, ~1.8x fewer tokens)
 SAVE_PROBS = {SAVE_PROBS}  # float16 .npz of fold-0 validation and test probabilities, for offline tuning
 CLOSE_GAPS_M = {CLOSE_GAPS_M}  # vectoriser post-processing (0 = off); tune with scripts/tune_offline.py
 PRUNE_SPURS_M = {PRUNE_SPURS_M}
+MAX_HOURS = {MAX_HOURS}  # stop after epoch 1 if EPOCHS x epoch-1 time is longer (0 = off)
 FOLD = 0
 BATCH_SIZE = 16
 LR = {LR}
@@ -126,7 +130,8 @@ run([sys.executable, "-m", "roadseg.train", "--data-dir", DATA_DIR, "--train-csv
      "--mosaic-csv", MOSAIC_CSV, "--fold", str(FOLD), "--epochs", str(EPOCHS), "--batch-size", str(BATCH_SIZE),
      "--lr", str(LR), "--workers", str(WORKERS), "--seed", str(SEED), "--select-by", SELECT_BY, "--out", OUT,
      "--limit-train", str(LIMIT_TRAIN), "--limit-val", str(LIMIT_VAL),
-     "--encoder", ENCODER, "--encoder-lr-mult", str(ENCODER_LR_MULT)]
+     "--encoder", ENCODER, "--encoder-lr-mult", str(ENCODER_LR_MULT), "--max-hours", str(MAX_HOURS),
+     "--vit-input", str(VIT_INPUT)]
     + (["--save-val-probs", "/kaggle/working/val_probs.npz"] if SAVE_PROBS else []))
 """),
     ("code", """# Validation summary (fold 0). APLS / TOPO / combined are APPROXIMATIONS (metric.py).
