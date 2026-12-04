@@ -57,8 +57,11 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   the vectoriser must pass the E01 round-trip test with |shift| < 0.05 px.
 - **D6:** city sampling weights Freetown 0.95, Nairobi 2.3, Stellenbosch 2.4; colour/brightness
   augmentation, 90° rotations and flips (applied to masks too). Revert if per-city CV disagrees.
-- **D7:** ImageNet-pretrained CNN encoder that needs no licence acceptance (e.g. torchvision/timm
-  ResNet-34). DINOv3 only if organisers approve it in writing.
+- **D7** (changed 3 Dec): ImageNet-pretrained CNN encoder that needs no licence acceptance
+  (torchvision ResNet-34, the default) **or DINOv2** (Apache 2.0; `--encoder dinov2_vits14`, weights via
+  timm `vit_small_patch14_dinov2.lvd142m`). Condition: DINOv2 must be declared on the forum first;
+  Pablo does that. **Do not launch DINOv2 runs until Pablo confirms it is declared.** DINOv3 only if
+  organisers approve it in writing.
 - Choose the threshold with the challenge metric (buffered F1 at 1 m), never with mask F1.
 
 ## Experiments so far
@@ -81,13 +84,18 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
 - Vectoriser facts (3 Dec, measured): starter Zhang–Suen thinning is biased ~−0.2 px even at 256 px;
   sub-pixel centring along the normal fixes it (round trip +0.02 px). Traces sharing a junction must
   share the refined end point, or the graph disconnects (approx APLS 0.78 instead of 0.98).
-- `kaggle/`: `upload_src.sh` (private code dataset), `make_notebook.py --mode smoke|full`.
+- Vectoriser post-processing (4 Dec), off by default, distances in metres: `close_gaps_m` (bridge two
+  loose ends that point at each other) and `prune_spurs_m` (drop short branches off a junction).
+- `scripts/tune_offline.py` (4 Dec): threshold × gap × spur grid on saved fold-0 validation
+  probabilities (`val_probs.npz`, float16), reports F1 / APLS~ / TOPO~ / combined~ per city and test mix.
+- `kaggle/`: `upload_src.sh` (private code dataset; accepts `~/.kaggle/access_token`, CLI 2.2.5 in
+  `.venv` needs `six`), `make_notebook.py --mode smoke|full|dinov2` (saves val/test probabilities).
 
 ## Next work (in order)
 1. `src/` package: metric (buffered F1 per the challenge page; APLS/TOPO approximations clearly
    labelled as such), CV split, dataset (5 px band masks at 256), model (U-Net + ResNet-34
    ImageNet, e.g. segmentation-models-pytorch), training, vectoriser, predict, submission checks.
 2. `tests/`: vectoriser round trip (|shift| < 0.05 px), submission format, CV has no group overlap.
-3. Kaggle notebook built from `src/`; push and monitor with the Kaggle CLI if `~/.kaggle/kaggle.json`
-   exists (never print or commit the token).
+3. Kaggle notebook built from `src/`; push and monitor with the Kaggle CLI (credential: `~/.kaggle/access_token`)
+   (never print or commit the token).
 4. Log every experiment in Notion (hypothesis and success criterion written BEFORE running).

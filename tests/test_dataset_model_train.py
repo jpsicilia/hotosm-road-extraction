@@ -137,3 +137,39 @@ def test_threshold_search_by_combined_score():
     assert best["threshold"] == 0.5
     assert all("combined_test_mix" in r for r in grid)
     assert grid[1]["combined_test_mix"] == 0.0
+
+
+def test_train_and_predict_cli_save_probs(data_dir, tmp_path, monkeypatch):
+    """CLI wiring used by the notebook: --save-val-probs, --encoder-lr-mult, --save-probs, post-processing."""
+    import pandas as pd
+    from roadseg import model as model_mod
+    from roadseg import predict as predict_mod
+    from roadseg import train as train_mod
+    from roadseg.predict import load_probs
+    from roadseg.submission import check_submission
+
+    ids = list(WKTS)
+    monkeypatch.setattr(train_mod, "load_folds", lambda path: None)
+    monkeypatch.setattr(train_mod, "split", lambda folds, fold: (ids, ids))
+    real_build = model_mod.build_model
+    monkeypatch.setattr(train_mod, "build_model", lambda pretrained=True, **kw: real_build(pretrained=False, **kw))
+    csv = tmp_path / "Train.csv"
+    pd.DataFrame({"ID": ids, "geometry": [WKTS[i] for i in ids],
+                  "metres_per_pixel": [f"{MPPS[i]:.4f}" for i in ids]}).to_csv(csv, index=False)
+    run = tmp_path / "run"
+    val_npz = tmp_path / "val_probs.npz"
+    train_mod.main(["--data-dir", data_dir, "--train-csv", str(csv), "--mosaic-csv", "unused", "--epochs", "1",
+                    "--batch-size", "2", "--workers", "0", "--encoder-lr-mult", "0.1", "--no-topology-report",
+                    "--out", str(run), "--save-val-probs", str(val_npz)])
+    v_ids, v_mpps, v_probs = load_probs(str(val_npz))
+    assert v_ids == ids and v_probs.shape == (4, 256, 256) and v_probs.dtype == np.float16
+    assert torch.load(run / "best.pt", weights_only=True)["encoder"] == "resnet34"
+
+    test_csv = tmp_path / "Test.csv"
+    pd.DataFrame({"ID": ids, "metres_per_pixel": [f"{MPPS[i]:.4f}" for i in ids]}).to_csv(test_csv, index=False)
+    sub, test_npz = tmp_path / "submission.csv", tmp_path / "test_probs.npz"
+    predict_mod.main(["--data-dir", data_dir, "--test-csv", str(test_csv), "--checkpoint", str(run / "best.pt"),
+                      "--out", str(sub), "--workers", "0", "--save-probs", str(test_npz),
+                      "--close-gaps-m", "3", "--prune-spurs-m", "2"])
+    assert load_probs(str(test_npz))[0] == ids
+    assert not check_submission(str(sub), ids)

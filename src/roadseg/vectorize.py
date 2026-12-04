@@ -6,6 +6,8 @@ without the 128 px round trip (D5).
 """
 from __future__ import annotations
 
+from collections import Counter
+
 import numpy as np
 import shapely
 from scipy.ndimage import label
@@ -133,14 +135,12 @@ def refine_trace(points: np.ndarray, field: np.ndarray, half_window: int = REFIN
     return points + shift[:, None] * normal
 
 
-def vectorize(binary: np.ndarray, min_component_pixels: int = MIN_COMPONENT_PIXELS,
-              simplify_tolerance: float = SIMPLIFY_TOLERANCE, max_vertices: int = MAX_VERTICES,
-              refine: bool = True, field: np.ndarray | None = None):
-    """Binary mask (H, W) -> MultiLineString in pixel coordinates (pixel centre = index + 0.5).
+def trace_lines(binary: np.ndarray, min_component_pixels: int = MIN_COMPONENT_PIXELS,
+                simplify_tolerance: float = SIMPLIFY_TOLERANCE, refine: bool = True,
+                field: np.ndarray | None = None) -> list[LineString]:
+    """Binary mask (H, W) -> list of simplified LineStrings, before any post-processing.
 
-    refine: sub-pixel centring of the skeleton (see `refine_trace`); required for |shift| < 0.05 px.
-    field:  optional map to centre on (e.g. probabilities); defaults to the binary mask itself.
-            Values outside the binary mask are ignored.
+    Lines meet only at shared end points (skeleton junctions), which post-processing relies on.
     """
     binary = np.asarray(binary) > 0
     skeleton = skeletonize(binary)
@@ -172,6 +172,28 @@ def vectorize(binary: np.ndarray, min_component_pixels: int = MIN_COMPONENT_PIXE
         line = LineString(pts).simplify(simplify_tolerance)
         if line.length > 0:
             lines.append(line)
+    return lines
+
+
+def vectorize(binary: np.ndarray, min_component_pixels: int = MIN_COMPONENT_PIXELS,
+              simplify_tolerance: float = SIMPLIFY_TOLERANCE, max_vertices: int = MAX_VERTICES,
+              refine: bool = True, field: np.ndarray | None = None, mpp: float | None = None,
+              close_gaps_m: float = 0.0, prune_spurs_m: float = 0.0):
+    """Binary mask (H, W) -> MultiLineString in pixel coordinates (pixel centre = index + 0.5).
+
+    refine: sub-pixel centring of the skeleton (see `refine_trace`); required for |shift| < 0.05 px.
+    field:  optional map to centre on (e.g. probabilities); defaults to the binary mask itself.
+            Values outside the binary mask are ignored.
+    close_gaps_m, prune_spurs_m: optional post-processing (see `postprocess_lines`), off (0) by
+            default; both are in metres and need the tile's `mpp`.
+    """
+    lines = trace_lines(binary, min_component_pixels, simplify_tolerance, refine, field)
+    lines = postprocess_lines(lines, mpp, close_gaps_m, prune_spurs_m)
+    return finalise(lines, max_vertices)
+
+
+def finalise(lines: list[LineString], max_vertices: int = MAX_VERTICES) -> MultiLineString:
+    """Cap the vertex count (longest lines first) and build the MultiLineString."""
     if sum(len(line.coords) for line in lines) > max_vertices:
         kept, remaining = [], max_vertices
         for line in sorted(lines, key=lambda line: line.length, reverse=True):
@@ -180,6 +202,122 @@ def vectorize(binary: np.ndarray, min_component_pixels: int = MIN_COMPONENT_PIXE
                 remaining -= len(line.coords)
         lines = kept
     return MultiLineString(lines)
+
+
+# ---------- optional post-processing (off by default; tuned offline with scripts/tune_offline.py) ----------
+GAP_MAX_ANGLE_DEG = 45.0  # each loose end must point within this angle of the other end
+END_DIRECTION_PX = 6.0  # length of line, back from the tip, used to estimate where an end points
+
+
+def _end_key(pt) -> tuple:
+    return (round(float(pt[0]), 6), round(float(pt[1]), 6))
+
+
+def _end_degrees(lines: list[LineString]) -> Counter:
+    """Number of line ends at each end point (a junction of 3 lines has degree 3)."""
+    deg: Counter = Counter()
+    for line in lines:
+        deg[_end_key(line.coords[0])] += 1
+        deg[_end_key(line.coords[-1])] += 1
+    return deg
+
+
+def _end_direction(line: LineString, at_start: bool, length_px: float = END_DIRECTION_PX) -> np.ndarray:
+    """Unit vector pointing out of the line at one of its ends."""
+    d = min(length_px, line.length)
+    tip = np.asarray(line.coords[0] if at_start else line.coords[-1], dtype=np.float64)
+    back = np.asarray(line.interpolate(d if at_start else line.length - d).coords[0], dtype=np.float64)
+    v = tip - back
+    n = np.linalg.norm(v)
+    return v / n if n > 0 else v
+
+
+def close_gaps(lines: list[LineString], max_gap_px: float,
+               max_angle_deg: float = GAP_MAX_ANGLE_DEG) -> list[LineString]:
+    """Bridge pairs of loose ends (degree 1) closer than `max_gap_px` that point at each other.
+
+    Both ends must point within `max_angle_deg` of the segment joining them, and the two ends must
+    belong to different lines. Pairs are taken greedily, shortest gap first, each end used once.
+    A bridge is added as its own 2-point line sharing both end points, so the graph connects.
+    Ends at the tile border point outwards and so are not bridged to anything inside.
+    """
+    if max_gap_px <= 0 or len(lines) < 2:
+        return list(lines)
+    deg = _end_degrees(lines)
+    ends = []  # (line index, tip, outward direction)
+    for k, line in enumerate(lines):
+        if _end_key(line.coords[0]) == _end_key(line.coords[-1]):
+            continue  # closed loop
+        for at_start in (True, False):
+            tip = line.coords[0] if at_start else line.coords[-1]
+            if deg[_end_key(tip)] == 1:
+                ends.append((k, np.asarray(tip, dtype=np.float64), _end_direction(line, at_start)))
+    cos_max = np.cos(np.radians(max_angle_deg))
+    candidates = []
+    for i in range(len(ends)):
+        for j in range(i + 1, len(ends)):
+            (ki, pi, di), (kj, pj, dj) = ends[i], ends[j]
+            if ki == kj:
+                continue
+            v = pj - pi
+            dist = float(np.linalg.norm(v))
+            if dist == 0 or dist > max_gap_px:
+                continue
+            u = v / dist
+            if np.dot(di, u) >= cos_max and np.dot(dj, -u) >= cos_max:
+                candidates.append((dist, i, j))
+    used, bridges = set(), []
+    for _, i, j in sorted(candidates):
+        if i in used or j in used:
+            continue
+        used.update((i, j))
+        bridges.append(LineString([ends[i][1], ends[j][1]]))
+    return list(lines) + bridges
+
+
+def prune_spurs(lines: list[LineString], max_len_px: float) -> list[LineString]:
+    """Remove short branches: lines shorter than `max_len_px` with one loose end (degree 1) and the
+    other end on a junction (degree >= 3) where at least two other lines remain and one of them is
+    longer than the branch. One pass, so a short dead-end road made of several pieces survives.
+    """
+    if max_len_px <= 0:
+        return list(lines)
+    deg = _end_degrees(lines)
+    incident: dict[tuple, list[int]] = {}
+    for k, line in enumerate(lines):
+        for pt in (line.coords[0], line.coords[-1]):
+            incident.setdefault(_end_key(pt), []).append(k)
+    dropped: set[int] = set()
+    for k, line in enumerate(lines):
+        if line.length >= max_len_px:
+            continue
+        a, b = _end_key(line.coords[0]), _end_key(line.coords[-1])
+        if a == b:
+            continue
+        if deg[a] == 1 and deg[b] >= 3:
+            junction = b
+        elif deg[b] == 1 and deg[a] >= 3:
+            junction = a
+        else:
+            continue
+        others = [m for m in incident[junction] if m != k and m not in dropped]
+        if len(others) >= 2 and max(lines[m].length for m in others) > line.length:
+            dropped.add(k)
+    return [line for k, line in enumerate(lines) if k not in dropped]
+
+
+def postprocess_lines(lines: list[LineString], mpp: float | None = None, close_gaps_m: float = 0.0,
+                      prune_spurs_m: float = 0.0) -> list[LineString]:
+    """Prune short spurs, then close gaps. Distances in metres, converted with the tile's mpp."""
+    if close_gaps_m <= 0 and prune_spurs_m <= 0:
+        return lines
+    if not mpp:
+        raise ValueError("close_gaps_m / prune_spurs_m need the tile's metres_per_pixel (mpp)")
+    if prune_spurs_m > 0:
+        lines = prune_spurs(lines, prune_spurs_m / mpp)
+    if close_gaps_m > 0:
+        lines = close_gaps(lines, close_gaps_m / mpp)
+    return lines
 
 
 def to_wkt(geom) -> str:

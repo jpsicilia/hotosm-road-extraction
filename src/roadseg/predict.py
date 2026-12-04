@@ -1,9 +1,12 @@
 """Inference: probabilities (optional 8-way dihedral TTA), vectorisation, threshold search.
 
 CLI (Kaggle): python -m roadseg.predict --data-dir DIR --test-csv Test.csv --checkpoint best.pt
-              --out submission.csv [--tta]
+              --out submission.csv [--tta] [--save-probs test_probs.npz]
+              [--close-gaps-m X --prune-spurs-m Y]
 The threshold is read from the checkpoint (chosen on validation with buffered F1 or the approximate
-combined score, never with mask F1).
+combined score, never with mask F1). The encoder too (older checkpoints: resnet34).
+--save-probs keeps the float16 probability maps (compressed .npz) so that threshold and
+post-processing can be tuned offline without a GPU (scripts/tune_offline.py).
 """
 from __future__ import annotations
 
@@ -50,14 +53,29 @@ def predict_probs(model: torch.nn.Module, loader: DataLoader, device: str, tta: 
         yield list(batch["id"]), batch["mpp"].tolist(), p[:, 0].cpu().numpy().astype(np.float16)
 
 
+def save_probs(path: str, ids, mpps, probs) -> None:
+    """Probability maps (N, H, W) as float16 in a compressed .npz, with their IDs and mpp."""
+    np.savez_compressed(path, ids=np.asarray(ids, dtype=str), mpps=np.asarray(mpps, dtype=np.float64),
+                        probs=np.stack([np.asarray(p, dtype=np.float16) for p in probs]))
+
+
+def load_probs(path: str) -> tuple[list[str], list[float], np.ndarray]:
+    """Inverse of `save_probs`: (ids, mpps, probs float16 (N, H, W))."""
+    with np.load(path, allow_pickle=False) as z:
+        return z["ids"].tolist(), z["mpps"].tolist(), z["probs"]
+
+
 def _vectorize_prob(args):
-    prob, threshold = args
+    prob, threshold, mpp, close_gaps_m, prune_spurs_m = args
     prob = prob.astype(np.float32)
-    return vectorize(prob >= threshold, field=prob)
+    return vectorize(prob >= threshold, field=prob, mpp=mpp, close_gaps_m=close_gaps_m,
+                     prune_spurs_m=prune_spurs_m)
 
 
-def vectorize_many(probs: list[np.ndarray], threshold: float, workers: int = 0) -> list:
-    jobs = [(p, threshold) for p in probs]
+def vectorize_many(probs: list[np.ndarray], threshold: float, workers: int = 0, mpps=None,
+                   close_gaps_m: float = 0.0, prune_spurs_m: float = 0.0) -> list:
+    mpps = mpps if mpps is not None else [None] * len(probs)
+    jobs = [(p, threshold, m, close_gaps_m, prune_spurs_m) for p, m in zip(probs, mpps)]
     if workers and workers > 1:
         with ProcessPoolExecutor(max_workers=workers) as ex:
             return list(ex.map(_vectorize_prob, jobs, chunksize=8))
@@ -92,6 +110,11 @@ def score_threshold(probs, truths, mpps, threshold: float, workers: int = 0,
             tiles = list(ex.map(_score_tile, jobs, chunksize=8))
     else:
         tiles = [_score_tile(j) for j in jobs]
+    return {"threshold": float(threshold), **summarise_tiles(tiles, mpps, topology)}
+
+
+def summarise_tiles(tiles: list[dict], mpps, topology: bool = False) -> dict:
+    """Aggregate per-tile results ({"counts", ["apls", "topo"]}) overall, per city and to the test mix."""
     total = LengthCounts()
     per_city: dict[str, LengthCounts] = {}
     by_city_tiles: dict[str, list] = {}
@@ -102,7 +125,7 @@ def score_threshold(probs, truths, mpps, threshold: float, workers: int = 0,
         per_city[c] += r["counts"]
         by_city_tiles.setdefault(c, []).append(r)
     city_f1 = {k: v.f1 for k, v in per_city.items()}
-    row = {"threshold": float(threshold), "f1": total.f1, "precision": total.precision,
+    row = {"f1": total.f1, "precision": total.precision,
            "recall": total.recall, "f1_by_city": city_f1, "f1_test_mix": weighted_total(city_f1)}
     if topology:
         apls = mean_defined(r["apls"] for r in tiles)
@@ -154,11 +177,14 @@ def main(argv=None):
     ap.add_argument("--tta", action="store_true")
     ap.add_argument("--batch-size", type=int, default=32)
     ap.add_argument("--workers", type=int, default=2)
+    ap.add_argument("--save-probs", default=None, help="also write test probabilities (.npz, float16)")
+    ap.add_argument("--close-gaps-m", type=float, default=0.0, help="post-processing, off by default")
+    ap.add_argument("--prune-spurs-m", type=float, default=0.0, help="post-processing, off by default")
     a = ap.parse_args(argv)
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     ckpt = torch.load(a.checkpoint, map_location="cpu", weights_only=True)
-    model = build_model(pretrained=False)
+    model = build_model(pretrained=False, encoder=ckpt.get("encoder", "resnet34"))
     model.load_state_dict(ckpt["model"])
     model.to(device)
     threshold = a.threshold if a.threshold is not None else ckpt["threshold"]
@@ -167,13 +193,18 @@ def main(argv=None):
     mpps = dict(zip(test["ID"], test["metres_per_pixel"].astype(float)))
     ds = TileDataset(a.data_dir, test["ID"].tolist(), mpps, labels=None)
     loader = DataLoader(ds, batch_size=a.batch_size, shuffle=False, num_workers=a.workers)
-    ids, probs = [], []
-    for b_ids, _, p in predict_probs(model, loader, device, tta=a.tta):
+    ids, tile_mpps, probs = [], [], []
+    for b_ids, b_mpps, p in predict_probs(model, loader, device, tta=a.tta):
         ids += b_ids
+        tile_mpps += b_mpps
         probs += list(p)
-    geoms = vectorize_many(probs, threshold, a.workers)
+    if a.save_probs:
+        save_probs(a.save_probs, ids, tile_mpps, probs)
+        print(f"Wrote {a.save_probs}")
+    geoms = vectorize_many(probs, threshold, a.workers, tile_mpps, a.close_gaps_m, a.prune_spurs_m)
     write_submission(a.out, ids, geoms, expected_ids=test["ID"].tolist())
-    print(f"Wrote {a.out}: {len(ids)} rows, threshold {threshold}, "
+    print(f"Wrote {a.out}: {len(ids)} rows, threshold {threshold}, close_gaps_m {a.close_gaps_m}, "
+          f"prune_spurs_m {a.prune_spurs_m}, "
           f"non-empty {sum(not g.is_empty for g in geoms) / len(geoms):.1%}")
 
 

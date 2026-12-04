@@ -22,8 +22,8 @@ from torch.utils.data import DataLoader
 from .config import SEED
 from .cv import load_folds, split
 from .dataset import TileDataset, city_sampler
-from .model import BceDiceLoss, build_model
-from .predict import SELECT_KEYS, load_truths, predict_probs, search_threshold, truths_for
+from .model import ENCODERS, BceDiceLoss, build_model
+from .predict import SELECT_KEYS, load_truths, predict_probs, save_probs, search_threshold, truths_for
 
 
 def seed_everything(seed: int = SEED) -> None:
@@ -88,7 +88,13 @@ def main(argv=None):
     ap.add_argument("--weight-decay", type=float, default=1e-4)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--eval-every", type=int, default=1)
-    ap.add_argument("--weights-path", default=None, help="local torchvision resnet34 .pth")
+    ap.add_argument("--weights-path", default=None, help="local pretrained encoder weights")
+    ap.add_argument("--encoder", choices=ENCODERS, default="resnet34",
+                    help="dinov2_vits14 (D7): only once DINOv2 is declared on the forum")
+    ap.add_argument("--encoder-lr-mult", type=float, default=1.0,
+                    help="encoder learning rate = lr * this (e.g. 0.1 for a ViT); 1.0 = one group")
+    ap.add_argument("--save-val-probs", default=None,
+                    help="after training, write the best checkpoint's validation probabilities (.npz)")
     ap.add_argument("--select-by", choices=sorted(SELECT_KEYS), default="f1",
                     help="checkpoint/threshold criterion: buffered F1 or APPROXIMATE combined score")
     ap.add_argument("--no-topology-report", action="store_true",
@@ -122,9 +128,16 @@ def main(argv=None):
                               worker_init_fn=_worker_init, generator=g, persistent_workers=a.workers > 0)
     val_loader = DataLoader(val_ds, batch_size=a.batch_size * 2, shuffle=False, num_workers=a.workers)
 
-    model = build_model(pretrained=True, weights_path=a.weights_path).to(device)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=a.weight_decay)
-    scheduler = torch.optim.lr_scheduler.OneCycleLR(optimizer, max_lr=a.lr, epochs=a.epochs,
+    model = build_model(pretrained=True, weights_path=a.weights_path, encoder=a.encoder).to(device)
+    if a.encoder_lr_mult == 1.0:
+        groups, max_lr = [{"params": list(model.parameters())}], a.lr
+    else:
+        enc = {id(p) for p in model.encoder.parameters()}
+        groups = [{"params": [p for p in model.parameters() if id(p) in enc]},
+                  {"params": [p for p in model.parameters() if id(p) not in enc]}]
+        max_lr = [a.lr * a.encoder_lr_mult, a.lr]
+    optimizer = torch.optim.AdamW(groups, lr=a.lr, weight_decay=a.weight_decay)
+    scheduler = torch.optim.lr_scheduler.OneCycleLR(optimizer, max_lr=max_lr, epochs=a.epochs,
                                                     steps_per_epoch=len(train_loader), pct_start=0.1)
     scaler = torch.amp.GradScaler("cuda") if device == "cuda" else None
     loss_fn = BceDiceLoss()
@@ -140,7 +153,7 @@ def main(argv=None):
             rec.update(val=top, grid=grid)
             if best is None or top[key] > best[key]:
                 best = {**top, "epoch": epoch}
-                torch.save({"model": model.state_dict(), "threshold": top["threshold"],
+                torch.save({"model": model.state_dict(), "threshold": top["threshold"], "encoder": a.encoder,
                             "select_by": a.select_by, "epoch": epoch, "fold": a.fold, "seed": a.seed},
                            os.path.join(a.out, "best.pt"))
         rec["seconds"] = time.time() - t0
@@ -155,8 +168,18 @@ def main(argv=None):
         with open(os.path.join(a.out, "history.json"), "w") as f:
             json.dump({"args": vars(a), "best": best, "history": history}, f, indent=1)
     torch.save({"model": model.state_dict(), "threshold": best["threshold"] if best else 0.5,
-                "select_by": a.select_by, "epoch": a.epochs, "fold": a.fold, "seed": a.seed}, os.path.join(a.out, "last.pt"))
+                "encoder": a.encoder, "select_by": a.select_by, "epoch": a.epochs, "fold": a.fold, "seed": a.seed}, os.path.join(a.out, "last.pt"))
     print("best", json.dumps(best))
+    if a.save_val_probs and best is not None:
+        ckpt = torch.load(os.path.join(a.out, "best.pt"), map_location=device, weights_only=True)
+        model.load_state_dict(ckpt["model"])
+        ids, tile_mpps, probs = [], [], []
+        for b_ids, b_mpps, p in predict_probs(model, val_loader, device):
+            ids += b_ids
+            tile_mpps += b_mpps
+            probs += list(p)
+        save_probs(a.save_val_probs, ids, tile_mpps, probs)
+        print(f"Wrote {a.save_val_probs}: {len(ids)} validation tiles (best epoch {ckpt['epoch']})")
 
 
 if __name__ == "__main__":

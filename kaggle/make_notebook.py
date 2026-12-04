@@ -3,6 +3,7 @@
 
     python kaggle/make_notebook.py --mode smoke   # 2 epochs, catches errors before the long run
     python kaggle/make_notebook.py --mode full    # 30 epochs
+    python kaggle/make_notebook.py --mode dinov2  # DINOv2 ViT-S/14 encoder: only after the forum declaration (D7)
 
 Writes kaggle/notebook/hotosm_train.ipynb and kaggle/notebook/kernel-metadata.json.
 Push with:  kaggle kernels push -p kaggle/notebook
@@ -16,9 +17,13 @@ OWNER = "pablosicilia"
 SRC_DATASET = f"{OWNER}/hotosm-roadseg-src"
 DATASETS = [f"{OWNER}/road-extrension-data-train",  # sic: the typo is in the real slug
             f"{OWNER}/road-extension-data-test", SRC_DATASET]
+_BASE = {"SELECT_BY": "f1", "USE_TTA": False, "ENCODER": "resnet34", "ENCODER_LR_MULT": 1.0,
+         "LR": 3e-4, "SAVE_PROBS": True, "CLOSE_GAPS_M": 0.0, "PRUNE_SPURS_M": 0.0}
 MODES = {
-    "smoke": {"EPOCHS": 2, "SELECT_BY": "f1", "USE_TTA": False},
-    "full": {"EPOCHS": 30, "SELECT_BY": "f1", "USE_TTA": False},
+    "smoke": {**_BASE, "EPOCHS": 2},
+    "full": {**_BASE, "EPOCHS": 30},
+    # D7 (3 Dec): allowed, but only after DINOv2 is declared on the forum.
+    "dinov2": {**_BASE, "EPOCHS": 30, "ENCODER": "dinov2_vits14", "ENCODER_LR_MULT": 0.1},
 }
 
 CELLS = [
@@ -34,9 +39,14 @@ Mode: **{mode}**. `smoke` = 2 epochs to catch errors before the long run."""),
 EPOCHS = {EPOCHS}
 SELECT_BY = "{SELECT_BY}"  # "f1" (default, buffered F1 at 1 m) or "combined" (approximate 0.5 F1 + 0.3 APLS + 0.2 TOPO)
 USE_TTA = {USE_TTA}  # 8-way TTA at test time; the threshold is chosen WITHOUT TTA, so keep False until validated
+ENCODER = "{ENCODER}"  # "resnet34" or "dinov2_vits14" (D7; DINOv2 only once declared on the forum)
+ENCODER_LR_MULT = {ENCODER_LR_MULT}  # encoder lr = LR * this
+SAVE_PROBS = {SAVE_PROBS}  # float16 .npz of fold-0 validation and test probabilities, for offline tuning
+CLOSE_GAPS_M = {CLOSE_GAPS_M}  # vectoriser post-processing (0 = off); tune with scripts/tune_offline.py
+PRUNE_SPURS_M = {PRUNE_SPURS_M}
 FOLD = 0
 BATCH_SIZE = 16
-LR = 3e-4
+LR = {LR}
 WORKERS = 4
 SEED = 42
 LIMIT_TRAIN = 0  # debug only: 0 = all tiles
@@ -84,10 +94,17 @@ sys.path.insert(0, CODE_DIR)
 version = open(f"{SRC_ROOT}/VERSION").read().strip() if os.path.exists(f"{SRC_ROOT}/VERSION") else "unknown"
 print("roadseg version:", version, "| mosaic:", MOSAIC_CSV)
 """),
-    ("code", """# Fail early if the ImageNet weights cannot be downloaded (Internet must be on).
-from torchvision.models import ResNet34_Weights, resnet34
-resnet34(weights=ResNet34_Weights.IMAGENET1K_V1)
-print("torchvision weights:", ResNet34_Weights.IMAGENET1K_V1.url)
+    ("code", """# Fail early if the pretrained weights cannot be downloaded (Internet must be on).
+if ENCODER == "resnet34":
+    from torchvision.models import ResNet34_Weights, resnet34
+    resnet34(weights=ResNet34_Weights.IMAGENET1K_V1)
+    print("torchvision weights:", ResNet34_Weights.IMAGENET1K_V1.url)
+else:
+    from roadseg.model import build_model
+    m = build_model(pretrained=True, encoder=ENCODER)
+    print(ENCODER, "weights:", m.encoder.pretrained_cfg.get("hf_hub_id"), "| licence:",
+          m.encoder.pretrained_cfg.get("license"))
+    del m
 from roadseg.cv import load_folds
 folds = load_folds(MOSAIC_CSV)
 print(folds.groupby(["fold", "city"]).size().unstack())
@@ -106,7 +123,9 @@ OUT = "/kaggle/working/run"
 run([sys.executable, "-m", "roadseg.train", "--data-dir", DATA_DIR, "--train-csv", f"{DATA_DIR}/Train.csv",
      "--mosaic-csv", MOSAIC_CSV, "--fold", str(FOLD), "--epochs", str(EPOCHS), "--batch-size", str(BATCH_SIZE),
      "--lr", str(LR), "--workers", str(WORKERS), "--seed", str(SEED), "--select-by", SELECT_BY, "--out", OUT,
-     "--limit-train", str(LIMIT_TRAIN), "--limit-val", str(LIMIT_VAL)])
+     "--limit-train", str(LIMIT_TRAIN), "--limit-val", str(LIMIT_VAL),
+     "--encoder", ENCODER, "--encoder-lr-mult", str(ENCODER_LR_MULT)]
+    + (["--save-val-probs", "/kaggle/working/val_probs.npz"] if SAVE_PROBS else []))
 """),
     ("code", """# Validation summary (fold 0). APLS / TOPO / combined are APPROXIMATIONS (metric.py).
 import json
@@ -122,8 +141,13 @@ print("best:", json.dumps(h["best"], indent=1))
     ("code", """# Predict the test set with the best checkpoint and its threshold; write and validate submission.csv.
 SUB = "/kaggle/working/submission.csv"
 cmd = [sys.executable, "-m", "roadseg.predict", "--data-dir", DATA_DIR, "--test-csv", f"{DATA_DIR}/Test.csv",
-       "--checkpoint", f"{OUT}/best.pt", "--out", SUB, "--workers", str(WORKERS)]
+       "--checkpoint", f"{OUT}/best.pt", "--out", SUB, "--workers", str(WORKERS),
+       "--close-gaps-m", str(CLOSE_GAPS_M), "--prune-spurs-m", str(PRUNE_SPURS_M)]
+cmd += ["--save-probs", "/kaggle/working/test_probs.npz"] if SAVE_PROBS else []
 run(cmd + (["--tta"] if USE_TTA else []))
+for f in ("val_probs.npz", "test_probs.npz"):
+    if os.path.exists(f"/kaggle/working/{f}"):
+        print(f, f"{os.path.getsize(f'/kaggle/working/{f}') / 2**20:.0f} MB")
 
 from roadseg.submission import check_submission
 test_ids = pd.read_csv(f"{DATA_DIR}/Test.csv")["ID"]

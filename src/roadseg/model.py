@@ -1,7 +1,11 @@
-"""U-Net with a ResNet-34 encoder initialised from torchvision's ImageNet weights (D7).
+"""Segmentation models: single-channel logits (B, 1, H, W) for the road band.
 
-We build the smp U-Net without weights and load torchvision's `ResNet34_Weights.IMAGENET1K_V1`
-(BSD-3 licence, no acceptance step) into the encoder, so the pretrained source is unambiguous.
+- "resnet34" (default, D7): smp U-Net whose encoder gets torchvision's `ResNet34_Weights.IMAGENET1K_V1`
+  (BSD-3 licence, no acceptance step), so the pretrained source is unambiguous.
+- "dinov2_vits14" (allowed by D7 since 3 Dec, once declared on the forum): DINOv2 ViT-S/14 encoder with a light conv
+  decoder. Weights: timm `vit_small_patch14_dinov2.lvd142m` (Hugging Face repo
+  `timm/vit_small_patch14_dinov2.lvd142m`, a conversion of Meta's facebook/dinov2-small), licence
+  tagged apache-2.0 in timm's metadata. Must be declared on the forum before any run (CLAUDE.md).
 """
 from __future__ import annotations
 
@@ -24,12 +28,71 @@ def load_torchvision_resnet34(encoder: torch.nn.Module, weights_path: str | None
     encoder.load_state_dict(state, strict=True)
 
 
-def build_model(pretrained: bool = True, weights_path: str | None = None) -> torch.nn.Module:
-    """Single-channel logits (B, 1, H, W) for the road band."""
-    model = smp.Unet(encoder_name="resnet34", encoder_weights=None, in_channels=3, classes=1)
-    if pretrained:
-        load_torchvision_resnet34(model.encoder, weights_path)
-    return model
+ENCODERS = ("resnet34", "dinov2_vits14")
+DINOV2_TIMM_NAME = "vit_small_patch14_dinov2.lvd142m"
+DINOV2_INPUT = 448  # 256 px tile resized to 448 -> 32 x 32 tokens of 14 px (8 px of the original)
+DINOV2_LAYERS = (2, 5, 8, 11)  # blocks whose outputs feed the decoder
+
+
+def _conv_block(cin: int, cout: int) -> torch.nn.Sequential:
+    return torch.nn.Sequential(
+        torch.nn.Conv2d(cin, cout, 3, padding=1, bias=False), torch.nn.BatchNorm2d(cout), torch.nn.ReLU(inplace=True),
+        torch.nn.Conv2d(cout, cout, 3, padding=1, bias=False), torch.nn.BatchNorm2d(cout), torch.nn.ReLU(inplace=True))
+
+
+class DinoV2Seg(torch.nn.Module):
+    """DINOv2 ViT-S/14 features (4 blocks, 1/8 of the tile) + conv stem skips at 1/1, 1/2, 1/4.
+
+    The ViT alone sees 8 px per token, too coarse for a 1 m (3.4 px) buffer, so a shallow CNN on the
+    full-resolution image supplies the fine detail through U-Net style skips.
+    """
+
+    def __init__(self, pretrained: bool = True, weights_path: str | None = None):
+        super().__init__()
+        import timm
+        overlay = {"file": weights_path} if weights_path else None
+        self.encoder = timm.create_model(DINOV2_TIMM_NAME, pretrained=pretrained, img_size=DINOV2_INPUT,
+                                         num_classes=0, pretrained_cfg_overlay=overlay)
+        dim = self.encoder.embed_dim
+        self.fuse = torch.nn.Sequential(torch.nn.Conv2d(dim * len(DINOV2_LAYERS), 256, 1, bias=False),
+                                        torch.nn.BatchNorm2d(256), torch.nn.ReLU(inplace=True))
+        self.stem1 = _conv_block(3, 32)  # 1/1
+        self.stem2 = torch.nn.Sequential(torch.nn.MaxPool2d(2), _conv_block(32, 64))  # 1/2
+        self.stem4 = torch.nn.Sequential(torch.nn.MaxPool2d(2), _conv_block(64, 64))  # 1/4
+        self.dec4 = _conv_block(256 + 64, 128)
+        self.dec2 = _conv_block(128 + 64, 64)
+        self.dec1 = _conv_block(64 + 32, 32)
+        self.head = torch.nn.Conv2d(32, 1, 1)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        import torch.nn.functional as F
+        h, w = x.shape[-2:]
+        s1 = self.stem1(x)
+        s2 = self.stem2(s1)
+        s4 = self.stem4(s2)
+        xv = F.interpolate(x, size=(DINOV2_INPUT, DINOV2_INPUT), mode="bilinear", align_corners=False)
+        feats = self.encoder.forward_intermediates(xv, indices=list(DINOV2_LAYERS), output_fmt="NCHW",
+                                                   intermediates_only=True)
+        f = self.fuse(torch.cat(feats, dim=1))  # (B, 256, 32, 32) = 1/8 of a 256 px tile
+        f = F.interpolate(f, size=s4.shape[-2:], mode="bilinear", align_corners=False)
+        f = self.dec4(torch.cat([f, s4], 1))
+        f = F.interpolate(f, size=s2.shape[-2:], mode="bilinear", align_corners=False)
+        f = self.dec2(torch.cat([f, s2], 1))
+        f = F.interpolate(f, size=(h, w), mode="bilinear", align_corners=False)
+        return self.head(self.dec1(torch.cat([f, s1], 1)))
+
+
+def build_model(pretrained: bool = True, weights_path: str | None = None,
+                encoder: str = "resnet34") -> torch.nn.Module:
+    """Single-channel logits (B, 1, H, W) for the road band. `model.encoder` is the pretrained part."""
+    if encoder == "resnet34":
+        model = smp.Unet(encoder_name="resnet34", encoder_weights=None, in_channels=3, classes=1)
+        if pretrained:
+            load_torchvision_resnet34(model.encoder, weights_path)
+        return model
+    if encoder == "dinov2_vits14":
+        return DinoV2Seg(pretrained=pretrained, weights_path=weights_path)
+    raise ValueError(f"unknown encoder {encoder!r}; choose from {ENCODERS}")
 
 
 class BceDiceLoss(torch.nn.Module):
