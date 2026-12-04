@@ -27,8 +27,10 @@ from .model import build_model
 from .submission import write_submission
 from .vectorize import vectorize
 
-# Starts at 0.05 since 4 Dec: E04 kept picking 0.20, the old lower edge (decision logged in Notion).
-DEFAULT_THRESHOLDS = tuple(np.round(np.arange(0.05, 0.81, 0.05), 2))
+# 0.01-0.04 in steps of 0.01, then 0.05-0.80 in steps of 0.05 (4 Dec). E04 kept picking 0.20, the
+# old lower edge; offline its approximate combined score peaks at 0.05, and the public LB confirmed
+# 0.05 > 0.20 (0.50451, +0.010). Decision logged in Notion.
+DEFAULT_THRESHOLDS = (0.01, 0.02, 0.03, 0.04) + tuple(np.round(np.arange(0.05, 0.81, 0.05), 2))
 
 
 @torch.no_grad()

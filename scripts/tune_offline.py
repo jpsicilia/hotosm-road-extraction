@@ -31,11 +31,12 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 from roadseg.config import CITIES, city_of  # noqa: E402
 from roadseg.geometry import parse_wkt  # noqa: E402
 from roadseg.metric import apls_tile, tile_counts, topo_tile  # noqa: E402
+from roadseg.predict import DEFAULT_THRESHOLDS as TRAIN_THRESHOLDS  # noqa: E402
 from roadseg.predict import load_probs, load_truths, summarise_tiles  # noqa: E402
 from roadseg.vectorize import finalise, postprocess_lines, trace_lines  # noqa: E402
 
-# Same lower edge as training (0.05); E04 vs E06 are compared on this grid.
-DEFAULT_THRESHOLDS = ",".join(f"{t:.2f}" for t in [0.05 * k for k in range(1, 13)])  # 0.05 ... 0.60
+# The training grid up to 0.60 (0.01-0.04, then steps of 0.05); E04 vs E06 are compared on this grid.
+DEFAULT_THRESHOLDS = ",".join(f"{t:.2f}" for t in TRAIN_THRESHOLDS if t <= 0.60 + 1e-9)
 DEFAULT_GAPS_M = "0,2,4,6"
 DEFAULT_SPURS_M = "0,2,4"
 
