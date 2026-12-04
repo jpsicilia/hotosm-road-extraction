@@ -84,12 +84,14 @@ for f in ("Train.csv", "Test.csv"):
 """),
     ("code", """# Code: copy the roadseg package (private dataset) to a writable folder and import it.
 import shutil
-pkg = glob.glob(f"{INPUT}/**/roadseg/__init__.py", recursive=True)
+# Only the code dataset has a VERSION file next to roadseg/ (a kernel output used as input has a copy too).
+pkg = [p for p in glob.glob(f"{INPUT}/**/roadseg/__init__.py", recursive=True)
+       if os.path.exists(os.path.join(os.path.dirname(os.path.dirname(p)), "VERSION"))]
 assert len(pkg) == 1, pkg
 SRC_ROOT = os.path.dirname(os.path.dirname(pkg[0]))
 CODE_DIR = "/kaggle/working/code"
 shutil.copytree(f"{SRC_ROOT}/roadseg", f"{CODE_DIR}/roadseg", dirs_exist_ok=True)
-MOSAIC_CSV = glob.glob(f"{INPUT}/**/train_mosaic.csv", recursive=True)[0]
+MOSAIC_CSV = f"{SRC_ROOT}/derived/train_mosaic.csv"
 sys.path.insert(0, CODE_DIR)
 version = open(f"{SRC_ROOT}/VERSION").read().strip() if os.path.exists(f"{SRC_ROOT}/VERSION") else "unknown"
 print("roadseg version:", version, "| mosaic:", MOSAIC_CSV)
@@ -161,10 +163,94 @@ display(sub.head())
 ]
 
 
+TRAIN_KERNEL = f"{OWNER}/hotosm-roadseg-train"
+PROBS_KERNEL = f"{OWNER}/hotosm-roadseg-probs"
+PROBS_CELLS = [
+    ("markdown", """# HOTOSM road segmentation: probabilities only (no training)
+
+Loads `run/best.pt` from the output of the kernel `{train_kernel}` (attached as input) and, with the
+current `roadseg` code (dataset `{src}`), writes `val_probs.npz` (fold of the checkpoint) and
+`test_probs.npz` (float16, compressed) for offline tuning (`scripts/tune_offline.py`, E05), plus a
+fresh `submission.csv`. Checks that validation F1 and the submission match the training run."""),
+    ("code", """MODE = "{mode}"
+WORKERS = 4
+BATCH_SIZE = 32"""),
+    CELLS[2], CELLS[3], CELLS[4],
+    ("code", """# Checkpoint and training-run artefacts from the attached kernel output.
+import json
+import pandas as pd
+import torch
+ckpts = glob.glob(f"{INPUT}/**/run/best.pt", recursive=True)
+assert len(ckpts) == 1, ckpts
+CKPT = ckpts[0]
+RUN_DIR = os.path.dirname(CKPT)
+ck = torch.load(CKPT, map_location="cpu", weights_only=True)
+print(CKPT, "| epoch", ck["epoch"], "| fold", ck["fold"], "| threshold", ck["threshold"],
+      "| encoder", ck.get("encoder", "resnet34 (not stored)"), "| select_by", ck.get("select_by"))
+hist = json.load(open(f"{RUN_DIR}/history.json"))
+OLD_SUB = os.path.join(os.path.dirname(RUN_DIR), "submission.csv")
+print("training best:", {k: hist["best"][k] for k in ("epoch", "threshold", "f1", "f1_test_mix")})
+del ck
+"""),
+    ("code", """# Validation probabilities: same fold and order as in training, via the predict CLI.
+def run(cmd):
+    env = {**os.environ, "PYTHONPATH": CODE_DIR}
+    print("$", " ".join(cmd), flush=True)
+    p = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    for line in p.stdout:
+        print(line, end="", flush=True)
+    if p.wait() != 0:
+        raise RuntimeError(f"command failed with code {p.returncode}")
+
+from roadseg.cv import load_folds, split
+fold = hist["args"]["fold"]
+_, val_ids = split(load_folds(MOSAIC_CSV), fold)
+train_df = pd.read_csv(f"{DATA_DIR}/Train.csv", dtype={"metres_per_pixel": str}).set_index("ID")
+VAL_CSV = "/kaggle/working/val_tiles.csv"
+train_df.loc[val_ids, ["metres_per_pixel"]].reset_index().to_csv(VAL_CSV, index=False)
+run([sys.executable, "-m", "roadseg.predict", "--data-dir", DATA_DIR, "--test-csv", VAL_CSV, "--checkpoint", CKPT,
+     "--out", "/kaggle/working/val_lines.csv", "--workers", str(WORKERS), "--batch-size", str(BATCH_SIZE),
+     "--save-probs", "/kaggle/working/val_probs.npz"])
+
+# Check: scoring the saved probabilities reproduces the training run's validation F1.
+from roadseg.predict import load_probs, load_truths, score_threshold, truths_for
+v_ids, v_mpps, v_probs = load_probs("/kaggle/working/val_probs.npz")
+assert v_ids == list(val_ids)
+labels, _ = load_truths(f"{DATA_DIR}/Train.csv")
+row = score_threshold(list(v_probs), truths_for(v_ids, labels), v_mpps, hist["best"]["threshold"], WORKERS)
+print(f"val F1 now {row['f1']:.5f} mix {row['f1_test_mix']:.5f} | training run {hist['best']['f1']:.5f} "
+      f"mix {hist['best']['f1_test_mix']:.5f} | diff {row['f1_test_mix'] - hist['best']['f1_test_mix']:+.5f}")
+print("per city:", {k: round(v, 4) for k, v in row["f1_by_city"].items()})
+del v_probs
+"""),
+    ("code", """# Test probabilities and a fresh submission; compare with the training kernel's submission.
+from roadseg.submission import check_submission
+SUB = "/kaggle/working/submission.csv"
+TEST_CSV = f"{DATA_DIR}/Test.csv"
+run([sys.executable, "-m", "roadseg.predict", "--data-dir", DATA_DIR, "--test-csv", TEST_CSV, "--checkpoint", CKPT,
+     "--out", SUB, "--workers", str(WORKERS), "--batch-size", str(BATCH_SIZE),
+     "--save-probs", "/kaggle/working/test_probs.npz"])
+test_ids = pd.read_csv(TEST_CSV)["ID"]
+errors = check_submission(SUB, test_ids)
+assert not errors, errors[:10]
+new = pd.read_csv(SUB, keep_default_na=False).set_index("ID")
+print(f"submission OK: {len(new)} rows, non-empty {(new.geometry != 'MULTILINESTRING EMPTY').mean():.1%}")
+if os.path.exists(OLD_SUB):
+    old = pd.read_csv(OLD_SUB, keep_default_na=False).set_index("ID").loc[new.index]
+    print(f"identical geometry to the training kernel's submission: {(old.geometry == new.geometry).mean():.2%}")
+for f in ("val_probs.npz", "test_probs.npz"):
+    print(f, f"{os.path.getsize(f'/kaggle/working/{f}') / 2**20:.0f} MB")
+"""),
+]
+
+
 def build(mode: str) -> dict:
-    params = {**MODES[mode], "mode": mode, "src": SRC_DATASET}
+    if mode == "probs":
+        params, cell_list = {"mode": mode, "src": SRC_DATASET, "train_kernel": TRAIN_KERNEL}, PROBS_CELLS
+    else:
+        params, cell_list = {**MODES[mode], "mode": mode, "src": SRC_DATASET}, CELLS
     cells = []
-    for kind, text in CELLS:
+    for kind, text in cell_list:
         src = text.format(**params) if kind == "markdown" or "{mode}" in text else text
         cell = {"cell_type": kind, "metadata": {}, "source": src.splitlines(keepends=True)}
         if kind == "code":
@@ -178,19 +264,24 @@ def build(mode: str) -> dict:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=sorted(MODES), default="smoke")
+    ap.add_argument("--mode", choices=sorted(MODES) + ["probs"], default="smoke",
+                    help="probs: no training, probabilities from the train kernel's best.pt")
     a = ap.parse_args()
-    out = os.path.join(HERE, "notebook")
+    probs = a.mode == "probs"
+    out = os.path.join(HERE, "notebook_probs" if probs else "notebook")
+    code_file = "hotosm_probs.ipynb" if probs else "hotosm_train.ipynb"
+    kernel = PROBS_KERNEL if probs else TRAIN_KERNEL
     os.makedirs(out, exist_ok=True)
-    with open(os.path.join(out, "hotosm_train.ipynb"), "w") as f:
+    with open(os.path.join(out, code_file), "w") as f:
         json.dump(build(a.mode), f, indent=1)
-    meta = {"id": f"{OWNER}/hotosm-roadseg-train", "title": "hotosm-roadseg-train",
-            "code_file": "hotosm_train.ipynb", "language": "python", "kernel_type": "notebook",
+    meta = {"id": kernel, "title": kernel.split("/")[1],
+            "code_file": code_file, "language": "python", "kernel_type": "notebook",
             "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": True,
-            "dataset_sources": DATASETS, "competition_sources": [], "kernel_sources": []}
+            "dataset_sources": DATASETS, "competition_sources": [],
+            "kernel_sources": [TRAIN_KERNEL] if probs else []}
     with open(os.path.join(out, "kernel-metadata.json"), "w") as f:
         json.dump(meta, f, indent=1)
-    print(f"wrote {out}/hotosm_train.ipynb ({a.mode}) and kernel-metadata.json")
+    print(f"wrote {out}/{code_file} ({a.mode}) and kernel-metadata.json")
 
 
 if __name__ == "__main__":

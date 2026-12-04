@@ -1,0 +1,20 @@
+{
+ "id": "pablosicilia/hotosm-roadseg-probs",
+ "title": "hotosm-roadseg-probs",
+ "code_file": "hotosm_probs.ipynb",
+ "language": "python",
+ "kernel_type": "notebook",
+ "is_private": true,
+ "enable_gpu": true,
+ "enable_tpu": false,
+ "enable_internet": true,
+ "dataset_sources": [
+  "pablosicilia/road-extrension-data-train",
+  "pablosicilia/road-extension-data-test",
+  "pablosicilia/hotosm-roadseg-src"
+ ],
+ "competition_sources": [],
+ "kernel_sources": [
+  "pablosicilia/hotosm-roadseg-train"
+ ]
+}
