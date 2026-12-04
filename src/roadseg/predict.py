@@ -27,7 +27,8 @@ from .model import build_model
 from .submission import write_submission
 from .vectorize import vectorize
 
-DEFAULT_THRESHOLDS = tuple(np.round(np.arange(0.20, 0.81, 0.05), 2))
+# Starts at 0.05 since 4 Dec: E04 kept picking 0.20, the old lower edge (decision logged in Notion).
+DEFAULT_THRESHOLDS = tuple(np.round(np.arange(0.05, 0.81, 0.05), 2))
 
 
 @torch.no_grad()

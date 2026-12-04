@@ -34,7 +34,8 @@ from roadseg.metric import apls_tile, tile_counts, topo_tile  # noqa: E402
 from roadseg.predict import load_probs, load_truths, summarise_tiles  # noqa: E402
 from roadseg.vectorize import finalise, postprocess_lines, trace_lines  # noqa: E402
 
-DEFAULT_THRESHOLDS = "0.25,0.30,0.35,0.40,0.45,0.50,0.55"
+# Same lower edge as training (0.05); E04 vs E06 are compared on this grid.
+DEFAULT_THRESHOLDS = ",".join(f"{t:.2f}" for t in [0.05 * k for k in range(1, 13)])  # 0.05 ... 0.60
 DEFAULT_GAPS_M = "0,2,4,6"
 DEFAULT_SPURS_M = "0,2,4"
 
