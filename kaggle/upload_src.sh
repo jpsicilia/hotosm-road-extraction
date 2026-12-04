@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
 # Package src/roadseg + data/derived/train_mosaic.csv as the PRIVATE Kaggle dataset
 # pablosicilia/hotosm-roadseg-src, then create it (first time) or add a new version.
-# Needs the Kaggle CLI and ~/.kaggle/kaggle.json. Never prints the token.
+# Needs the Kaggle CLI (>= 1.8 for access tokens; the one in .venv is preferred) and one credential:
+# KAGGLE_API_TOKEN, ~/.kaggle/access_token(.txt) or the legacy ~/.kaggle/kaggle.json. Never prints the token.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if [[ ! -f ~/.kaggle/kaggle.json ]]; then
-  echo "~/.kaggle/kaggle.json not found: download it from kaggle.com > Settings > API, chmod 600." >&2
+if [[ -x .venv/bin/kaggle ]]; then
+  kaggle() { .venv/bin/kaggle "$@"; }
+fi
+if [[ -z "${KAGGLE_API_TOKEN:-}" && ! -f ~/.kaggle/access_token && ! -f ~/.kaggle/access_token.txt \
+      && ! -f ~/.kaggle/kaggle.json ]]; then
+  echo "No Kaggle credential: set KAGGLE_API_TOKEN or create ~/.kaggle/access_token (chmod 600)" \
+       "from kaggle.com > Settings > API." >&2
   exit 1
 fi
 if [[ -n "$(git status --porcelain src)" ]]; then
