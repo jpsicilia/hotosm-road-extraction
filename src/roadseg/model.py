@@ -6,12 +6,12 @@
   decoder. Weights: timm `vit_small_patch14_dinov2.lvd142m` (Hugging Face repo
   `timm/vit_small_patch14_dinov2.lvd142m`, a conversion of Meta's facebook/dinov2-small), licence
   tagged apache-2.0 in timm's metadata. Must be declared on the forum before any run (CLAUDE.md).
-- "convnext_small" (approved in D7 on 6 Dec, pending forum declaration): smp U-Net with timm
+- "convnext_small" (approved in D7 and declared on the forum, 6 Dec): smp U-Net with timm
   ConvNeXt-Small (V1) at native 256 px;
   weights `convnext_small.fb_in22k_ft_in1k` (ImageNet-22k pretrain, ImageNet-1k fine-tune, Meta).
   Licence checked 6 Dec: upstream facebookresearch/ConvNeXt is MIT, the timm Hugging Face card says
-  apache-2.0, no gating; neither states a weights-specific licence. Forum declaration needed before
-  any run that relies on the pretrained weights. Never ConvNeXt-V2 (CC-BY-NC weights) or `dinov3_*` tags.
+  apache-2.0, no gating; neither states a weights-specific licence. Never ConvNeXt-V2 (CC-BY-NC
+  weights) or `dinov3_*` tags.
 """
 from __future__ import annotations
 

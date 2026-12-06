@@ -64,8 +64,8 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   `hotosm-roadseg-dinov2` (`make_notebook.py --mode dinov2`), never `hotosm-roadseg-train`.
   **ConvNeXt-Small approved (6 Dec)**: only `convnext_small.fb_in22k_ft_in1k` (ConvNeXt V1; Meta's
   facebookresearch/ConvNeXt repo is MIT with no exception for weights; timm card apache-2.0, no
-  gating); `--encoder convnext_small`. **Pending forum declaration before any run that uses its
-  pretrained weights** (Pablo declares; wait for his confirmation). Timing runs without weights are fine.
+  gating); `--encoder convnext_small`. **Declared on the Zindi forum on 6 Dec** (Pablo's reply in his
+  thread "Pretrained model disclosure"), so runs with its pretrained weights are allowed.
   **Never** ConvNeXt-V2 tags (weights CC-BY-NC) nor any `dinov3` tag (e.g. `convnext_small.dinov3_*`).
   DINOv3 only if organisers approve it in writing.
 - Choose the threshold with the challenge metric (buffered F1 at 1 m), never with mask F1.
