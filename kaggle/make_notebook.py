@@ -183,6 +183,46 @@ display(sub.head())
 
 TRAIN_KERNEL = f"{OWNER}/hotosm-roadseg-train"
 PROBS_KERNEL = f"{OWNER}/hotosm-roadseg-probs"
+TIMING_KERNEL = f"{OWNER}/hotosm-roadseg-timing"
+TIMING_CELLS = [
+    ("markdown", """# HOTOSM road segmentation: timing benchmark (no real training)
+
+~100 training iterations per configuration (no pretrained weights: same compute), inference speed and
+the CPU cost of one validation on E04's saved probabilities (kernel `{probs_kernel}` attached), then
+how many epochs fit in the GPU budget. Code: dataset `{src}`."""),
+    ("code", """MODE = "{mode}"
+CONFIGS = "resnet34_256,dinov2_448,dinov2_336,convnext_small_256"
+ITERS = 100
+WARMUP = 10
+BATCH_SIZE = 16
+WORKERS = 4
+BUDGET_HOURS = 5.0"""),
+    CELLS[2], CELLS[3], CELLS[4],
+    ("code", """# Pre-read the images (as the training notebook does), then run the benchmark.
+import time
+from concurrent.futures import ThreadPoolExecutor
+def _read(path):
+    with open(path, "rb") as fh:
+        return len(fh.read())
+t0 = time.time()
+paths = [f"{DATA_DIR}/images/{n}" for n in os.listdir(f"{DATA_DIR}/images")]
+with ThreadPoolExecutor(16) as ex:
+    nbytes = sum(ex.map(_read, paths))
+print(f"pre-read {len(paths)} images, {nbytes / 2**30:.2f} GiB in {time.time() - t0:.0f} s", flush=True)
+
+val_probs = glob.glob(f"{INPUT}/**/val_probs.npz", recursive=True)
+assert len(val_probs) == 1, val_probs
+env = {**os.environ, "PYTHONPATH": CODE_DIR}
+cmd = [sys.executable, "-m", "roadseg.bench", "--data-dir", DATA_DIR, "--train-csv", f"{DATA_DIR}/Train.csv",
+       "--mosaic-csv", MOSAIC_CSV, "--val-probs", val_probs[0], "--configs", CONFIGS, "--iters", str(ITERS),
+       "--warmup", str(WARMUP), "--batch-size", str(BATCH_SIZE), "--workers", str(WORKERS),
+       "--budget-hours", str(BUDGET_HOURS), "--out", "/kaggle/working/bench.json"]
+p = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+for line in p.stdout:
+    print(line, end="", flush=True)
+assert p.wait() == 0, p.returncode
+"""),
+]
 # DINOv2 runs go to their own kernel, so they never overwrite the ResNet run's best.pt (E04).
 DINOV2_KERNEL = f"{OWNER}/hotosm-roadseg-dinov2"
 PROBS_CELLS = [
@@ -267,6 +307,8 @@ for f in ("val_probs.npz", "test_probs.npz"):
 def build(mode: str) -> dict:
     if mode == "probs":
         params, cell_list = {"mode": mode, "src": SRC_DATASET, "train_kernel": TRAIN_KERNEL}, PROBS_CELLS
+    elif mode == "timing":
+        params, cell_list = {"mode": mode, "src": SRC_DATASET, "probs_kernel": PROBS_KERNEL}, TIMING_CELLS
     else:
         params, cell_list = {**MODES[mode], "mode": mode, "src": SRC_DATASET}, CELLS
     cells = []
@@ -284,12 +326,14 @@ def build(mode: str) -> dict:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=sorted(MODES) + ["probs"], default="smoke",
+    ap.add_argument("--mode", choices=sorted(MODES) + ["probs", "timing"], default="smoke",
                     help="probs: no training, probabilities from the train kernel's best.pt")
     a = ap.parse_args()
     probs = a.mode == "probs"
     if probs:
         out, code_file, kernel = os.path.join(HERE, "notebook_probs"), "hotosm_probs.ipynb", PROBS_KERNEL
+    elif a.mode == "timing":
+        out, code_file, kernel = os.path.join(HERE, "notebook_timing"), "hotosm_timing.ipynb", TIMING_KERNEL
     elif a.mode == "dinov2":
         out, code_file, kernel = os.path.join(HERE, "notebook_dinov2"), "hotosm_train.ipynb", DINOV2_KERNEL
     else:
@@ -301,7 +345,7 @@ def main():
             "code_file": code_file, "language": "python", "kernel_type": "notebook",
             "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": True,
             "dataset_sources": DATASETS, "competition_sources": [],
-            "kernel_sources": [TRAIN_KERNEL] if probs else []}
+            "kernel_sources": [TRAIN_KERNEL] if probs else [PROBS_KERNEL] if a.mode == "timing" else []}
     with open(os.path.join(out, "kernel-metadata.json"), "w") as f:
         json.dump(meta, f, indent=1)
     print(f"wrote {out}/{code_file} ({a.mode}) and kernel-metadata.json")

@@ -42,10 +42,14 @@ def _worker_init(worker_id: int) -> None:
     random.seed(s)
 
 
-def train_one_epoch(model, loader, optimizer, loss_fn, device, scaler=None, scheduler=None) -> float:
+def train_one_epoch(model, loader, optimizer, loss_fn, device, scaler=None, scheduler=None,
+                    log_every: int = 0, epoch: int = 0) -> float:
+    """One pass over `loader`; with log_every > 0, print loss and seconds per iteration every N batches."""
     model.train()
     total, n = 0.0, 0
-    for batch in loader:
+    t_start = t_win = time.time()
+    n_batches = len(loader)
+    for it, batch in enumerate(loader, 1):
         x = batch["image"].to(device, non_blocking=True)
         y = batch["mask"].to(device, non_blocking=True)
         optimizer.zero_grad(set_to_none=True)
@@ -62,18 +66,33 @@ def train_one_epoch(model, loader, optimizer, loss_fn, device, scaler=None, sche
             scheduler.step()
         total += loss.item() * len(x)
         n += len(x)
+        if log_every and (it % log_every == 0 or it == n_batches):
+            now = time.time()
+            done = it % log_every or log_every
+            print(f"  epoch {epoch} it {it}/{n_batches} loss {total / max(n, 1):.4f} | "
+                  f"{(now - t_win) / done:.3f} s/it | {now - t_start:.0f}s elapsed", flush=True)
+            t_win = now
     return total / max(n, 1)
 
 
 def evaluate(model, loader, device, labels, workers: int = 0, tta: bool = False,
-             select_by: str = "f1", report_topology: bool = True) -> tuple[dict, list[dict]]:
+             select_by: str = "f1", report_topology: bool = True,
+             timings: dict | None = None) -> tuple[dict, list[dict]]:
+    """Validation probabilities (GPU) then threshold search (CPU); `timings` gets both durations."""
+    t0 = time.time()
     ids, mpps, probs = [], [], []
     for b_ids, b_mpps, p in predict_probs(model, loader, device, tta=tta):
         ids += b_ids
         mpps += b_mpps
         probs += list(p)
-    return search_threshold(probs, truths_for(ids, labels), mpps, workers=workers,
+    if timings is not None:
+        timings["val_predict_seconds"] = time.time() - t0
+        t0 = time.time()
+    out = search_threshold(probs, truths_for(ids, labels), mpps, workers=workers,
                             select_by=select_by, report_topology=report_topology)
+    if timings is not None:
+        timings["val_search_seconds"] = time.time() - t0
+    return out
 
 
 def main(argv=None):
@@ -103,6 +122,7 @@ def main(argv=None):
                     help="skip approximate APLS/TOPO at the chosen threshold (faster epochs)")
     ap.add_argument("--limit-train", type=int, default=0, help="debug: use only N training tiles")
     ap.add_argument("--limit-val", type=int, default=0, help="debug: use only N validation tiles")
+    ap.add_argument("--log-every", type=int, default=50, help="print progress every N batches (0 = off)")
     ap.add_argument("--max-hours", type=float, default=0.0,
                     help="after epoch 1, stop if epochs x (epoch 1 time) exceeds this many hours (0 = off)")
     ap.add_argument("--seed", type=int, default=SEED)
@@ -148,15 +168,20 @@ def main(argv=None):
     loss_fn = BceDiceLoss()
 
     best, history = None, []
-    t_start = time.time()
+    eval_epochs = [e for e in range(1, a.epochs + 1) if e % a.eval_every == 0 or e == a.epochs]
     for epoch in range(1, a.epochs + 1):
         t0 = time.time()
-        loss = train_one_epoch(model, train_loader, optimizer, loss_fn, device, scaler, scheduler)
-        rec = {"epoch": epoch, "train_loss": loss, "seconds": None}
-        if epoch % a.eval_every == 0 or epoch == a.epochs:
+        loss = train_one_epoch(model, train_loader, optimizer, loss_fn, device, scaler, scheduler,
+                               log_every=a.log_every, epoch=epoch)
+        rec = {"epoch": epoch, "train_loss": loss, "seconds": None, "train_seconds": time.time() - t0,
+               "val_seconds": 0.0}
+        if epoch in eval_epochs:
+            t_val = time.time()
+            timings: dict = {}
             top, grid = evaluate(model, val_loader, device, labels, workers=a.workers,
-                                 select_by=a.select_by, report_topology=not a.no_topology_report)
-            rec.update(val=top, grid=grid)
+                                 select_by=a.select_by, report_topology=not a.no_topology_report,
+                                 timings=timings)
+            rec.update(val=top, grid=grid, val_seconds=time.time() - t_val, **timings)
             if best is None or top[key] > best[key]:
                 best = {**top, "epoch": epoch}
                 torch.save({"model": model.state_dict(), "threshold": top["threshold"], "encoder": a.encoder,
@@ -171,14 +196,19 @@ def main(argv=None):
             + ("" if "combined_test_mix" not in rec["val"] else
                f" | approx APLS {rec['val']['apls_approx']:.3f} TOPO {rec['val']['topo_approx']:.3f} "
                f"combined mix {rec['val']['combined_test_mix']:.4f}"))
-        print(f"epoch {epoch:3d} loss {loss:.4f}{val_txt} ({rec['seconds']:.0f}s)", flush=True)
+        print(f"epoch {epoch:3d} loss {loss:.4f}{val_txt} ({rec['seconds']:.0f}s: train "
+              f"{rec['train_seconds']:.0f}s + val {rec['val_seconds']:.0f}s)", flush=True)
         with open(os.path.join(a.out, "history.json"), "w") as f:
             json.dump({"args": vars(a), "best": best, "history": history}, f, indent=1)
         if epoch == 1:
-            # Epoch 1 includes cold-cache image reads, so this projection errs on the high side.
-            projected_h = (time.time() - t_start) * a.epochs / 3600
-            print(f"PROJECTION after epoch 1: {a.epochs} epochs ~ {projected_h:.2f} h of training "
-                  f"(+ prediction){f' | limit {a.max_hours:.1f} h' if a.max_hours else ''}", flush=True)
+            # Training time x epochs + validation time x number of validations. Epoch-1 validation of
+            # a barely trained model can be slower than later ones (noisier masks to vectorise).
+            train_h = rec["train_seconds"] * a.epochs / 3600
+            val_h = rec["val_seconds"] * len(eval_epochs) / 3600
+            projected_h = train_h + val_h
+            print(f"PROJECTION after epoch 1: {a.epochs} epochs ~ {projected_h:.2f} h = train {train_h:.2f} h "
+                  f"+ {len(eval_epochs)} validations {val_h:.2f} h (+ prediction)"
+                  f"{f' | limit {a.max_hours:.1f} h' if a.max_hours else ''}", flush=True)
             if a.max_hours and projected_h > a.max_hours:
                 raise SystemExit(f"STOPPED: projected {projected_h:.2f} h > --max-hours {a.max_hours:.1f}. "
                                  f"Reduce epochs or input size and relaunch.")

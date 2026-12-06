@@ -160,7 +160,11 @@ def test_train_and_predict_cli_save_probs(data_dir, tmp_path, monkeypatch):
     val_npz = tmp_path / "val_probs.npz"
     train_mod.main(["--data-dir", data_dir, "--train-csv", str(csv), "--mosaic-csv", "unused", "--epochs", "1",
                     "--batch-size", "2", "--workers", "0", "--encoder-lr-mult", "0.1", "--no-topology-report",
-                    "--out", str(run), "--save-val-probs", str(val_npz)])
+                    "--out", str(run), "--save-val-probs", str(val_npz), "--log-every", "1"])
+    import json
+    rec = json.load(open(run / "history.json"))["history"][0]
+    assert rec["train_seconds"] > 0 and rec["val_seconds"] > 0
+    assert rec["val_predict_seconds"] > 0 and rec["val_search_seconds"] > 0
     v_ids, v_mpps, v_probs = load_probs(str(val_npz))
     assert v_ids == ids and v_probs.shape == (4, 256, 256) and v_probs.dtype == np.float16
     assert torch.load(run / "best.pt", weights_only=True)["encoder"] == "resnet34"

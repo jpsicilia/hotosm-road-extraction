@@ -6,6 +6,12 @@
   decoder. Weights: timm `vit_small_patch14_dinov2.lvd142m` (Hugging Face repo
   `timm/vit_small_patch14_dinov2.lvd142m`, a conversion of Meta's facebook/dinov2-small), licence
   tagged apache-2.0 in timm's metadata. Must be declared on the forum before any run (CLAUDE.md).
+- "convnext_small" (approved in D7 on 6 Dec, pending forum declaration): smp U-Net with timm
+  ConvNeXt-Small (V1) at native 256 px;
+  weights `convnext_small.fb_in22k_ft_in1k` (ImageNet-22k pretrain, ImageNet-1k fine-tune, Meta).
+  Licence checked 6 Dec: upstream facebookresearch/ConvNeXt is MIT, the timm Hugging Face card says
+  apache-2.0, no gating; neither states a weights-specific licence. Forum declaration needed before
+  any run that relies on the pretrained weights. Never ConvNeXt-V2 (CC-BY-NC weights) or `dinov3_*` tags.
 """
 from __future__ import annotations
 
@@ -28,7 +34,21 @@ def load_torchvision_resnet34(encoder: torch.nn.Module, weights_path: str | None
     encoder.load_state_dict(state, strict=True)
 
 
-ENCODERS = ("resnet34", "dinov2_vits14")
+def load_timm_features(features: torch.nn.Module, tag: str, weights_path: str | None = None) -> None:
+    """Load the pretrained weights of timm `tag` into an smp `tu-` encoder (timm FeatureListNet).
+
+    Builds the same features_only model with the explicit tag, so the weight source is unambiguous
+    (smp's encoder_weights="imagenet" would pick timm's default tag). Keys must match exactly.
+    """
+    import timm
+    overlay = {"file": weights_path} if weights_path else None
+    ref = timm.create_model(tag, pretrained=True, features_only=True,
+                            out_indices=features.feature_info.out_indices, pretrained_cfg_overlay=overlay)
+    features.load_state_dict(ref.state_dict(), strict=True)
+
+
+ENCODERS = ("resnet34", "dinov2_vits14", "convnext_small")
+CONVNEXT_TIMM_TAG = "convnext_small.fb_in22k_ft_in1k"
 DINOV2_TIMM_NAME = "vit_small_patch14_dinov2.lvd142m"
 DINOV2_INPUT = 448  # 256 px tile resized to 448 -> 32 x 32 tokens of 14 px (8 px of the original)
 DINOV2_LAYERS = (2, 5, 8, 11)  # blocks whose outputs feed the decoder
@@ -95,6 +115,11 @@ def build_model(pretrained: bool = True, weights_path: str | None = None,
         return model
     if encoder == "dinov2_vits14":
         return DinoV2Seg(pretrained=pretrained, weights_path=weights_path, input_size=vit_input)
+    if encoder == "convnext_small":
+        model = smp.Unet(encoder_name="tu-convnext_small", encoder_weights=None, in_channels=3, classes=1)
+        if pretrained:
+            load_timm_features(model.encoder.model, CONVNEXT_TIMM_TAG, weights_path)
+        return model
     raise ValueError(f"unknown encoder {encoder!r}; choose from {ENCODERS}")
 
 
