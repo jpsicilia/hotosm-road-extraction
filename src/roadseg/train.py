@@ -26,6 +26,10 @@ from .model import ENCODERS, BceDiceLoss, build_model
 from .predict import SELECT_KEYS, load_truths, predict_probs, save_probs, search_threshold, truths_for
 
 
+TEST_TILES = 4548
+VECTORIZE_S_PER_TILE = 0.005  # measured 4.5 ms/tile on Kaggle (roadseg.bench, 6 Dec)
+
+
 def seed_everything(seed: int = SEED) -> None:
     random.seed(seed)
     np.random.seed(seed)
@@ -124,7 +128,9 @@ def main(argv=None):
     ap.add_argument("--limit-val", type=int, default=0, help="debug: use only N validation tiles")
     ap.add_argument("--log-every", type=int, default=50, help="print progress every N batches (0 = off)")
     ap.add_argument("--max-hours", type=float, default=0.0,
-                    help="after epoch 1, stop if epochs x (epoch 1 time) exceeds this many hours (0 = off)")
+                    help="at the guard epoch, stop if the projected run time exceeds this many hours (0 = off)")
+    ap.add_argument("--guard-epoch", type=int, default=2,
+                    help="project at the first validated epoch >= this (epoch 1 is atypically slow)")
     ap.add_argument("--seed", type=int, default=SEED)
     ap.add_argument("--out", default="run")
     a = ap.parse_args(argv)
@@ -169,6 +175,8 @@ def main(argv=None):
 
     best, history = None, []
     eval_epochs = [e for e in range(1, a.epochs + 1) if e % a.eval_every == 0 or e == a.epochs]
+    guard_epoch = next((e for e in eval_epochs if e >= a.guard_epoch), a.epochs)
+    t_run = time.time()
     for epoch in range(1, a.epochs + 1):
         t0 = time.time()
         loss = train_one_epoch(model, train_loader, optimizer, loss_fn, device, scaler, scheduler,
@@ -200,17 +208,25 @@ def main(argv=None):
               f"{rec['train_seconds']:.0f}s + val {rec['val_seconds']:.0f}s)", flush=True)
         with open(os.path.join(a.out, "history.json"), "w") as f:
             json.dump({"args": vars(a), "best": best, "history": history}, f, indent=1)
-        if epoch == 1:
-            # Training time x epochs + validation time x number of validations. Epoch-1 validation of
-            # a barely trained model can be slower than later ones (noisier masks to vectorise).
-            train_h = rec["train_seconds"] * a.epochs / 3600
-            val_h = rec["val_seconds"] * len(eval_epochs) / 3600
-            projected_h = train_h + val_h
-            print(f"PROJECTION after epoch 1: {a.epochs} epochs ~ {projected_h:.2f} h = train {train_h:.2f} h "
-                  f"+ {len(eval_epochs)} validations {val_h:.2f} h (+ prediction)"
-                  f"{f' | limit {a.max_hours:.1f} h' if a.max_hours else ''}", flush=True)
+        if epoch == guard_epoch:
+            # Epoch 1 is atypically slow (E04: 1923 s vs a 147 s median; E06: 1366 s vs ~359 s expected),
+            # so project from the guard epoch's own training and validation times, measured separately:
+            # elapsed + remaining epochs x train + remaining validations x val + final prediction.
+            elapsed = time.time() - t_run
+            left_epochs = a.epochs - epoch
+            left_evals = sum(1 for e in eval_epochs if e > epoch)
+            per_tile = rec.get("val_predict_seconds", 0.0) / max(len(val_ids), 1)
+            final_s = (len(val_ids) + TEST_TILES) * per_tile + TEST_TILES * VECTORIZE_S_PER_TILE
+            parts = {"elapsed": elapsed, "train": left_epochs * rec["train_seconds"],
+                     "val": left_evals * rec["val_seconds"], "final": final_s}
+            projected_h = sum(parts.values()) / 3600
+            print(f"PROJECTION after epoch {epoch}: {a.epochs} epochs ~ {projected_h:.2f} h = elapsed "
+                  f"{parts['elapsed'] / 3600:.2f} h + {left_epochs} x train {rec['train_seconds']:.0f}s "
+                  f"({parts['train'] / 3600:.2f} h) + {left_evals} x val {rec['val_seconds']:.0f}s "
+                  f"({parts['val'] / 3600:.2f} h) + final prediction ~{final_s / 60:.0f} min (setup before "
+                  f"training not included){f' | limit {a.max_hours:.2f} h' if a.max_hours else ''}", flush=True)
             if a.max_hours and projected_h > a.max_hours:
-                raise SystemExit(f"STOPPED: projected {projected_h:.2f} h > --max-hours {a.max_hours:.1f}. "
+                raise SystemExit(f"STOPPED: projected {projected_h:.2f} h > --max-hours {a.max_hours:.2f}. "
                                  f"Reduce epochs or input size and relaunch.")
     torch.save({"model": model.state_dict(), "threshold": best["threshold"] if best else 0.5,
                 "encoder": a.encoder, "vit_input": a.vit_input, "select_by": a.select_by, "epoch": a.epochs, "fold": a.fold, "seed": a.seed}, os.path.join(a.out, "last.pt"))

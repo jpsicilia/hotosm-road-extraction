@@ -19,13 +19,17 @@ DATASETS = [f"{OWNER}/road-extrension-data-train",  # sic: the typo is in the re
             f"{OWNER}/road-extension-data-test", SRC_DATASET]
 _BASE = {"SELECT_BY": "f1", "USE_TTA": False, "ENCODER": "resnet34", "ENCODER_LR_MULT": 1.0,
          "LR": 3e-4, "SAVE_PROBS": True, "CLOSE_GAPS_M": 0.0, "PRUNE_SPURS_M": 0.0, "MAX_HOURS": 0.0,
-         "VIT_INPUT": 448}
+         "VIT_INPUT": 448, "EVAL_EVERY": 1, "NO_TOPOLOGY": False}
 MODES = {
     "smoke": {**_BASE, "EPOCHS": 2},
     "full": {**_BASE, "EPOCHS": 30},
     # D7 (3 Dec): allowed, but only after DINOv2 is declared on the forum.
-    # MAX_HOURS: stop after epoch 1 if the projected training time is longer (Pablo, 4 Dec: ~10 h).
-    "dinov2": {**_BASE, "EPOCHS": 30, "ENCODER": "dinov2_vits14", "ENCODER_LR_MULT": 0.1, "MAX_HOURS": 10.0},
+    # E06 / E07 (Pablo, 6 Dec): validate every 2 epochs + the last, F1 only during training (APLS/TOPO
+    # offline), guard at epoch 2: stop if the projected run exceeds 4 h (DINOv2) / 2.5 h (ConvNeXt).
+    "dinov2": {**_BASE, "EPOCHS": 30, "ENCODER": "dinov2_vits14", "ENCODER_LR_MULT": 0.1, "MAX_HOURS": 4.0,
+               "EVAL_EVERY": 2, "NO_TOPOLOGY": True},
+    "convnext": {**_BASE, "EPOCHS": 30, "ENCODER": "convnext_small", "MAX_HOURS": 2.5,
+                 "EVAL_EVERY": 2, "NO_TOPOLOGY": True},
 }
 
 CELLS = [
@@ -47,7 +51,9 @@ VIT_INPUT = {VIT_INPUT}  # dinov2 only: 448 (8 px/token) or 336 (10.7 px/token, 
 SAVE_PROBS = {SAVE_PROBS}  # float16 .npz of fold-0 validation and test probabilities, for offline tuning
 CLOSE_GAPS_M = {CLOSE_GAPS_M}  # vectoriser post-processing (0 = off); tune with scripts/tune_offline.py
 PRUNE_SPURS_M = {PRUNE_SPURS_M}
-MAX_HOURS = {MAX_HOURS}  # stop after epoch 1 if EPOCHS x epoch-1 time is longer (0 = off)
+MAX_HOURS = {MAX_HOURS}  # stop at the guard epoch (2) if the projected run is longer (0 = off)
+EVAL_EVERY = {EVAL_EVERY}  # validate every N epochs and at the last one
+NO_TOPOLOGY = {NO_TOPOLOGY}  # True: F1 only during training; approximate APLS/TOPO offline
 FOLD = 0
 BATCH_SIZE = 16
 LR = {LR}
@@ -106,10 +112,12 @@ if ENCODER == "resnet34":
     resnet34(weights=ResNet34_Weights.IMAGENET1K_V1)
     print("torchvision weights:", ResNet34_Weights.IMAGENET1K_V1.url)
 else:
-    from roadseg.model import build_model
+    import timm
+    from roadseg.model import CONVNEXT_TIMM_TAG, DINOV2_TIMM_NAME, build_model
+    tag = {"dinov2_vits14": DINOV2_TIMM_NAME, "convnext_small": CONVNEXT_TIMM_TAG}[ENCODER]
     m = build_model(pretrained=True, encoder=ENCODER)
-    print(ENCODER, "weights:", m.encoder.pretrained_cfg.get("hf_hub_id"), "| licence:",
-          m.encoder.pretrained_cfg.get("license"))
+    cfg = timm.models.get_pretrained_cfg(tag).to_dict()
+    print(ENCODER, "weights:", tag, "| hub:", cfg.get("hf_hub_id"), "| licence:", cfg.get("license"))
     del m
 from roadseg.cv import load_folds
 folds = load_folds(MOSAIC_CSV)
@@ -144,7 +152,8 @@ run([sys.executable, "-m", "roadseg.train", "--data-dir", DATA_DIR, "--train-csv
      "--lr", str(LR), "--workers", str(WORKERS), "--seed", str(SEED), "--select-by", SELECT_BY, "--out", OUT,
      "--limit-train", str(LIMIT_TRAIN), "--limit-val", str(LIMIT_VAL),
      "--encoder", ENCODER, "--encoder-lr-mult", str(ENCODER_LR_MULT), "--max-hours", str(MAX_HOURS),
-     "--vit-input", str(VIT_INPUT)]
+     "--vit-input", str(VIT_INPUT), "--eval-every", str(EVAL_EVERY)]
+    + (["--no-topology-report"] if NO_TOPOLOGY else [])
     + (["--save-val-probs", "/kaggle/working/val_probs.npz"] if SAVE_PROBS else []))
 """),
     ("code", """# Validation summary (fold 0). APLS / TOPO / combined are APPROXIMATIONS (metric.py).
@@ -225,6 +234,7 @@ assert p.wait() == 0, p.returncode
 ]
 # DINOv2 runs go to their own kernel, so they never overwrite the ResNet run's best.pt (E04).
 DINOV2_KERNEL = f"{OWNER}/hotosm-roadseg-dinov2"
+CONVNEXT_KERNEL = f"{OWNER}/hotosm-roadseg-convnext"
 PROBS_CELLS = [
     ("markdown", """# HOTOSM road segmentation: probabilities only (no training)
 
@@ -334,6 +344,8 @@ def main():
         out, code_file, kernel = os.path.join(HERE, "notebook_probs"), "hotosm_probs.ipynb", PROBS_KERNEL
     elif a.mode == "timing":
         out, code_file, kernel = os.path.join(HERE, "notebook_timing"), "hotosm_timing.ipynb", TIMING_KERNEL
+    elif a.mode == "convnext":
+        out, code_file, kernel = os.path.join(HERE, "notebook_convnext"), "hotosm_train.ipynb", CONVNEXT_KERNEL
     elif a.mode == "dinov2":
         out, code_file, kernel = os.path.join(HERE, "notebook_dinov2"), "hotosm_train.ipynb", DINOV2_KERNEL
     else:

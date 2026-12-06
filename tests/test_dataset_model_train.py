@@ -198,5 +198,8 @@ def test_train_stops_when_projection_exceeds_max_hours(data_dir, tmp_path, monke
     with pytest.raises(SystemExit, match="projected"):
         train_mod.main(["--data-dir", data_dir, "--train-csv", str(csv), "--mosaic-csv", "unused", "--epochs", "1000",
                         "--batch-size", "2", "--workers", "0", "--no-topology-report", "--out", str(run),
-                        "--max-hours", "1e-6"])
-    assert len(json.load(open(run / "history.json"))["history"]) == 1  # epoch 1 is kept on disk
+                        "--max-hours", "1e-6", "--eval-every", "2"])
+    hist = json.load(open(run / "history.json"))["history"]
+    assert len(hist) == 2  # stops at the guard epoch (2, the first validated one), history kept on disk
+    assert "val" not in hist[0] and "val" in hist[1]  # epoch 1 not validated with --eval-every 2
+    assert hist[1]["train_seconds"] > 0 and hist[1]["val_seconds"] > 0

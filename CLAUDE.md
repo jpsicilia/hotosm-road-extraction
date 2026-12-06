@@ -77,6 +77,25 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   systematic shift of −0.61 to −0.79 px in x and y (≈0.5 px from the 128 px step).
 - **E02** (planned): random 10 % vs mosaic fold, how much random CV inflates F1.
 - **E03** (planned): per-city label/image offset using the E01 shift estimator on model predictions.
+- **E04** (4 Dec) U-Net ResNet-34, 30 epochs, fold 0: best epoch 22, val F1 mix 0.4806 (thr 0.20, old grid
+  edge); public with thr 0.20 submitted by Pablo. Plateau from epoch ~19; rule (F1(30)−F1(25) = +0.0044
+  < 0.005) → keep 30 epochs for ResNet-34. Probabilities in `outputs/probs_e04/`.
+- **E05** (4 Dec) offline tuning on E04: post-processing (gap closing, spur pruning) adds ≤ 0.001: off.
+  Combined~ peaks at thr 0.05 (**0.4828**, plateau 0.05–0.08). Public with thr 0.05: **0.50451** (+0.010
+  over thr 0.20): the approximate TOPO points the right way (sign, not size). Threshold grid now
+  starts at 0.01.
+- **E06** DINOv2 ViT-S/14 448 px and **E07** ConvNeXt-Small 256 px (`fb_in22k_ft_in1k`), 30 epochs, fold 0,
+  own kernels (`hotosm-roadseg-dinov2`, `hotosm-roadseg-convnext`); validation every 2 epochs + last,
+  F1 only during training (checkpoint by F1), guard at epoch 2 (stop if projected > 4 h / 2.5 h);
+  save val and test probabilities. First E06 attempt (4 Dec) stopped by the old epoch-1 guard
+  (epoch 1 = 1366 s, projected 11.4 h); timing benchmark (6 Dec, `outputs/timing/`): steady epoch
+  359 s (DINOv2 448), 271 s (ConvNeXt), validation CPU search 148 s with APLS/TOPO.
+- **Adoption criterion for E06/E07, fixed 6 Dec BEFORE seeing results:** offline comparison on fold 0
+  with `tune_offline.py` (grid from 0.01, no post-processing); metric = combined~ at the best threshold,
+  against E04's **0.4828**. An encoder is adopted only if it improves by **≥ +0.010** (i.e. ≥ 0.4928).
+  Also test offline the ensemble averaging E04 + E06 + E07 probabilities (same criterion).
+- GPU quota: the Kaggle API reports 21,600 s (6 h) per week (refresh 12 Dec 00:00 UTC), while Pablo
+  sees 30 h in Settings. After every run, record the API value and the time used.
 - Clean leaderboard reference: ~0.63 top, ~0.57 top 50, ~0.54 top half (24 Nov). Public LB now has
   1.0/0.99 scores that are almost certainly leaks: ignore them.
 
@@ -95,7 +114,9 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
 - `scripts/tune_offline.py` (4 Dec): threshold × gap × spur grid on saved fold-0 validation
   probabilities (`val_probs.npz`, float16), reports F1 / APLS~ / TOPO~ / combined~ per city and test mix.
 - `kaggle/`: `upload_src.sh` (private code dataset; accepts `~/.kaggle/access_token`, CLI 2.2.5 in
-  `.venv` needs `six`), `make_notebook.py --mode smoke|full|dinov2` (saves val/test probabilities).
+  `.venv` needs `six`), `make_notebook.py --mode smoke|full|dinov2|convnext|probs|timing`.
+- `src/roadseg/bench.py` (6 Dec): timing benchmark; `scripts/submission_from_probs.py`: CPU submission
+  from saved test probabilities.
 
 ## Next work (in order)
 1. `src/` package: metric (buffered F1 per the challenge page; APLS/TOPO approximations clearly
