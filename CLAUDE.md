@@ -94,8 +94,11 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   with `tune_offline.py` (grid from 0.01, no post-processing); metric = combined~ at the best threshold,
   against E04's **0.4828**. An encoder is adopted only if it improves by **≥ +0.010** (i.e. ≥ 0.4928).
   Also test offline the ensemble averaging E04 + E06 + E07 probabilities (same criterion).
-- GPU quota: the Kaggle API reports 21,600 s (6 h) per week (refresh 12 Dec 00:00 UTC), while Pablo
-  sees 30 h in Settings. After every run, record the API value and the time used.
+- GPU quota: the Kaggle API (`get_accelerator_quota_statistics`) reports `totalTimeAllowed` 21,600 s
+  (6 h, refresh 12 Dec 00:00 UTC); Settings → "Your Kaggle Quota" shows **30 h/week**. Used time agrees
+  between both, so the **real cap is 30 h** (the API's 21,600 s stays unexplained). After every run,
+  record the API value and the time used. Log:
+  - 6 Dec 13:01–13:02, before E07: API 438 s used of 21,600 s; Settings 29 h 52 m available of 30 h (≈ 8 min used).
 - Clean leaderboard reference: ~0.63 top, ~0.57 top 50, ~0.54 top half (24 Nov). Public LB now has
   1.0/0.99 scores that are almost certainly leaks: ignore them.
 
