@@ -53,7 +53,7 @@ VIT_INPUT = {VIT_INPUT}  # dinov2 only: 448 (8 px/token) or 336 (10.7 px/token, 
 SAVE_PROBS = {SAVE_PROBS}  # float16 .npz of fold-0 validation and test probabilities, for offline tuning
 CLOSE_GAPS_M = {CLOSE_GAPS_M}  # vectoriser post-processing (0 = off); tune with scripts/tune_offline.py
 PRUNE_SPURS_M = {PRUNE_SPURS_M}
-MAX_HOURS = {MAX_HOURS}  # stop at the guard epoch (2) if the projected run is longer (0 = off)
+MAX_HOURS = {MAX_HOURS}  # stop at the guard epoch (4) if the projected run is longer (0 = off)
 EVAL_EVERY = {EVAL_EVERY}  # validate every N epochs and at the last one
 NO_TOPOLOGY = {NO_TOPOLOGY}  # True: F1 only during training; approximate APLS/TOPO offline
 FOLD = 0
@@ -318,7 +318,7 @@ for f in ("val_probs.npz", "test_probs.npz"):
 # Folds 1-4 (Pablo, 7 Dec): one kernel per encoder, folds run one after another with E07's settings
 # (30 epochs, validation every 2 epochs + last, F1 only, checkpoint by F1, val/test probabilities per fold).
 # Guard: before each fold, the time left in BUDGET_HOURS is shared among the folds still to run and passed
-# as --max-hours, so after fold 1's epoch 2 the run stops if 4 x its projection exceeds the budget.
+# as --max-hours, so after fold 1's epoch 4 the run stops if 4 x its projection exceeds the budget.
 FOLDS_MODES = {
     "folds_resnet34": {"ENCODER": "resnet34", "BUDGET_HOURS": 5.0},
     "folds_convnext": {"ENCODER": "convnext_small", "BUDGET_HOURS": 8.0},
@@ -330,7 +330,7 @@ FOLDS_CELLS = [
 Same settings as E07 (fold 0): 30 epochs, validation every 2 epochs and the last (F1 only; APLS/TOPO
 offline), checkpoint by F1, float16 validation and test probabilities saved per fold in
 `/kaggle/working/fold<k>/`. Folds run one after another; the time budget ({BUDGET_HOURS} h) is shared
-among the folds still to run and enforced by the training guard after epoch 2. Code: dataset `{src}`."""),
+among the folds still to run and enforced by the training guard after epoch 4. Code: dataset `{src}`."""),
     ("code", """MODE = "{mode}"
 FOLDS = [1, 2, 3, 4]
 ENCODER = "{ENCODER}"

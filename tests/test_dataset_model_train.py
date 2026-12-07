@@ -200,6 +200,33 @@ def test_train_stops_when_projection_exceeds_max_hours(data_dir, tmp_path, monke
                         "--batch-size", "2", "--workers", "0", "--no-topology-report", "--out", str(run),
                         "--max-hours", "1e-6", "--eval-every", "2"])
     hist = json.load(open(run / "history.json"))["history"]
-    assert len(hist) == 2  # stops at the guard epoch (2, the first validated one), history kept on disk
-    assert "val" not in hist[0] and "val" in hist[1]  # epoch 1 not validated with --eval-every 2
-    assert hist[1]["train_seconds"] > 0 and hist[1]["val_seconds"] > 0
+    assert len(hist) == 4  # stops at the guard epoch (4 by default), history kept on disk
+    assert ["val" in r for r in hist] == [False, True, False, True]  # --eval-every 2
+    assert hist[3]["train_seconds"] > 0 and hist[3]["val_seconds"] > 0
+    # Validation during training: the short threshold list only, F1 only (no APLS/TOPO).
+    assert [r["threshold"] for r in hist[1]["grid"]] == list(train_mod.TRAIN_THRESHOLDS)
+    assert "apls_approx" not in hist[1]["val"] and "combined_test_mix" not in hist[1]["val"]
+
+
+def test_training_threshold_list_is_short_and_separate_from_offline_grid():
+    from roadseg.predict import DEFAULT_THRESHOLDS
+    from roadseg.train import TRAIN_THRESHOLDS
+    assert TRAIN_THRESHOLDS == (0.05, 0.10, 0.20, 0.30, 0.50)
+    assert min(DEFAULT_THRESHOLDS) == 0.01  # the full grid stays for tune_offline.py
+
+
+def test_project_run_uses_median_train_and_last_validation():
+    from roadseg.train import TEST_TILES, VECTORIZE_S_PER_TILE, project_run
+    # Epoch 1 slow, epoch 2 validation inflated (noisy model): neither should drive the projection.
+    history = [{"epoch": 1, "train_seconds": 500.0, "val_seconds": 0.0},
+               {"epoch": 2, "train_seconds": 50.0, "val_seconds": 1000.0, "val_predict_seconds": 10.0},
+               {"epoch": 3, "train_seconds": 52.0, "val_seconds": 0.0},
+               {"epoch": 4, "train_seconds": 48.0, "val_seconds": 150.0, "val_predict_seconds": 10.0}]
+    eval_epochs = list(range(2, 31, 2))
+    pr = project_run(history, 30, eval_epochs, elapsed_s=1800.0, n_val=1000)
+    assert pr["train_s"] == 51.0  # median of 500, 50, 52, 48
+    assert pr["val_s"] == 150.0  # last validation, not the 1000 s one
+    assert pr["left_epochs"] == 26 and pr["left_evals"] == 13
+    final = (1000 + TEST_TILES) * 0.01 + TEST_TILES * VECTORIZE_S_PER_TILE
+    expected = 1800 + 26 * 51 + 13 * 150 + final
+    assert pr["hours"] == pytest.approx(expected / 3600)

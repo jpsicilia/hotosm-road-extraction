@@ -28,6 +28,31 @@ from .predict import SELECT_KEYS, load_truths, predict_probs, save_probs, search
 
 TEST_TILES = 4548
 VECTORIZE_S_PER_TILE = 0.005  # measured 4.5 ms/tile on Kaggle (roadseg.bench, 6 Dec)
+# Thresholds searched during training (Pablo, 7 Dec): enough to pick the checkpoint, F1 only. The full grid
+# from 0.01 (predict.DEFAULT_THRESHOLDS) is for scripts/tune_offline.py on saved probabilities: low
+# thresholds on an early, noisy model make huge skeletons (ResNet fold 1, epoch 2: 1043 s validation).
+TRAIN_THRESHOLDS = (0.05, 0.10, 0.20, 0.30, 0.50)
+
+
+def project_run(history: list[dict], epochs: int, eval_epochs: list[int], elapsed_s: float,
+                n_val: int) -> dict:
+    """Projected total run time (seconds per part) from the epochs done so far.
+
+    Training: median of the per-epoch training times so far (epoch 1 is atypically slow).
+    Validation: the LAST measured validation (early validations are slower, the model is still noisy).
+    Final: validation + test probabilities at the last validation's prediction speed, plus vectorising.
+    """
+    done = history[-1]["epoch"]
+    train_s = float(np.median([r["train_seconds"] for r in history]))
+    last_val = next(r for r in reversed(history) if r.get("val_seconds"))
+    per_tile = last_val.get("val_predict_seconds", 0.0) / max(n_val, 1)
+    parts = {"elapsed": elapsed_s,
+             "train": (epochs - done) * train_s,
+             "val": sum(1 for e in eval_epochs if e > done) * last_val["val_seconds"],
+             "final": (n_val + TEST_TILES) * per_tile + TEST_TILES * VECTORIZE_S_PER_TILE}
+    return {"parts": parts, "hours": sum(parts.values()) / 3600, "train_s": train_s,
+            "val_s": last_val["val_seconds"], "left_epochs": epochs - done,
+            "left_evals": sum(1 for e in eval_epochs if e > done)}
 
 
 def seed_everything(seed: int = SEED) -> None:
@@ -80,8 +105,8 @@ def train_one_epoch(model, loader, optimizer, loss_fn, device, scaler=None, sche
 
 
 def evaluate(model, loader, device, labels, workers: int = 0, tta: bool = False,
-             select_by: str = "f1", report_topology: bool = True,
-             timings: dict | None = None) -> tuple[dict, list[dict]]:
+             select_by: str = "f1", report_topology: bool = False,
+             timings: dict | None = None, thresholds=TRAIN_THRESHOLDS) -> tuple[dict, list[dict]]:
     """Validation probabilities (GPU) then threshold search (CPU); `timings` gets both durations."""
     t0 = time.time()
     ids, mpps, probs = [], [], []
@@ -92,7 +117,7 @@ def evaluate(model, loader, device, labels, workers: int = 0, tta: bool = False,
     if timings is not None:
         timings["val_predict_seconds"] = time.time() - t0
         t0 = time.time()
-    out = search_threshold(probs, truths_for(ids, labels), mpps, workers=workers,
+    out = search_threshold(probs, truths_for(ids, labels), mpps, thresholds=thresholds, workers=workers,
                             select_by=select_by, report_topology=report_topology)
     if timings is not None:
         timings["val_search_seconds"] = time.time() - t0
@@ -122,15 +147,17 @@ def main(argv=None):
                     help="after training, write the best checkpoint's validation probabilities (.npz)")
     ap.add_argument("--select-by", choices=sorted(SELECT_KEYS), default="f1",
                     help="checkpoint/threshold criterion: buffered F1 or APPROXIMATE combined score")
+    ap.add_argument("--topology-report", action="store_true",
+                    help="also report approximate APLS/TOPO at the chosen threshold (default: F1 only)")
     ap.add_argument("--no-topology-report", action="store_true",
-                    help="skip approximate APLS/TOPO at the chosen threshold (faster epochs)")
+                    help="kept for old notebooks: F1 only is now the default")
     ap.add_argument("--limit-train", type=int, default=0, help="debug: use only N training tiles")
     ap.add_argument("--limit-val", type=int, default=0, help="debug: use only N validation tiles")
     ap.add_argument("--log-every", type=int, default=50, help="print progress every N batches (0 = off)")
     ap.add_argument("--max-hours", type=float, default=0.0,
                     help="at the guard epoch, stop if the projected run time exceeds this many hours (0 = off)")
-    ap.add_argument("--guard-epoch", type=int, default=2,
-                    help="project at the first validated epoch >= this (epoch 1 is atypically slow)")
+    ap.add_argument("--guard-epoch", type=int, default=4,
+                    help="project at the first validated epoch >= this (early epochs are atypically slow)")
     ap.add_argument("--seed", type=int, default=SEED)
     ap.add_argument("--out", default="run")
     a = ap.parse_args(argv)
@@ -187,7 +214,8 @@ def main(argv=None):
             t_val = time.time()
             timings: dict = {}
             top, grid = evaluate(model, val_loader, device, labels, workers=a.workers,
-                                 select_by=a.select_by, report_topology=not a.no_topology_report,
+                                 select_by=a.select_by,
+                                 report_topology=a.topology_report and not a.no_topology_report,
                                  timings=timings)
             rec.update(val=top, grid=grid, val_seconds=time.time() - t_val, **timings)
             if best is None or top[key] > best[key]:
@@ -209,24 +237,16 @@ def main(argv=None):
         with open(os.path.join(a.out, "history.json"), "w") as f:
             json.dump({"args": vars(a), "best": best, "history": history}, f, indent=1)
         if epoch == guard_epoch:
-            # Epoch 1 is atypically slow (E04: 1923 s vs a 147 s median; E06: 1366 s vs ~359 s expected),
-            # so project from the guard epoch's own training and validation times, measured separately:
-            # elapsed + remaining epochs x train + remaining validations x val + final prediction.
-            elapsed = time.time() - t_run
-            left_epochs = a.epochs - epoch
-            left_evals = sum(1 for e in eval_epochs if e > epoch)
-            per_tile = rec.get("val_predict_seconds", 0.0) / max(len(val_ids), 1)
-            final_s = (len(val_ids) + TEST_TILES) * per_tile + TEST_TILES * VECTORIZE_S_PER_TILE
-            parts = {"elapsed": elapsed, "train": left_epochs * rec["train_seconds"],
-                     "val": left_evals * rec["val_seconds"], "final": final_s}
-            projected_h = sum(parts.values()) / 3600
-            print(f"PROJECTION after epoch {epoch}: {a.epochs} epochs ~ {projected_h:.2f} h = elapsed "
-                  f"{parts['elapsed'] / 3600:.2f} h + {left_epochs} x train {rec['train_seconds']:.0f}s "
-                  f"({parts['train'] / 3600:.2f} h) + {left_evals} x val {rec['val_seconds']:.0f}s "
-                  f"({parts['val'] / 3600:.2f} h) + final prediction ~{final_s / 60:.0f} min (setup before "
+            # Project from the epochs done: median training time and the LAST validation (project_run).
+            pr = project_run(history, a.epochs, eval_epochs, time.time() - t_run, len(val_ids))
+            parts = pr["parts"]
+            print(f"PROJECTION after epoch {epoch}: {a.epochs} epochs ~ {pr['hours']:.2f} h = elapsed "
+                  f"{parts['elapsed'] / 3600:.2f} h + {pr['left_epochs']} x train {pr['train_s']:.0f}s median "
+                  f"({parts['train'] / 3600:.2f} h) + {pr['left_evals']} x val {pr['val_s']:.0f}s last "
+                  f"({parts['val'] / 3600:.2f} h) + final prediction ~{parts['final'] / 60:.0f} min (setup before "
                   f"training not included){f' | limit {a.max_hours:.2f} h' if a.max_hours else ''}", flush=True)
-            if a.max_hours and projected_h > a.max_hours:
-                raise SystemExit(f"STOPPED: projected {projected_h:.2f} h > --max-hours {a.max_hours:.2f}. "
+            if a.max_hours and pr["hours"] > a.max_hours:
+                raise SystemExit(f"STOPPED: projected {pr['hours']:.2f} h > --max-hours {a.max_hours:.2f}. "
                                  f"Reduce epochs or input size and relaunch.")
     torch.save({"model": model.state_dict(), "threshold": best["threshold"] if best else 0.5,
                 "encoder": a.encoder, "vit_input": a.vit_input, "select_by": a.select_by, "epoch": a.epochs, "fold": a.fold, "seed": a.seed}, os.path.join(a.out, "last.pt"))
