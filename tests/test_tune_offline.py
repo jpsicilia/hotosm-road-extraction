@@ -101,3 +101,24 @@ def test_dinov2_input_sizes(size):
         assert model(torch.zeros(1, 3, 256, 256)).shape == (1, 1, 256, 256)
     with pytest.raises(ValueError):
         build_model(pretrained=False, encoder="dinov2_vits14", vit_input=300)
+
+
+def test_ensemble_probs_averages_by_id(val_files, tmp_path):
+    """Averaging aligns tiles by ID, not by position, and rejects mismatched ID sets."""
+    import importlib.util as iu
+    spec = iu.spec_from_file_location("ensemble_probs", os.path.join(ROOT, "scripts", "ensemble_probs.py"))
+    mod = iu.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    npz, _, probs = val_files
+    ids = list(WKTS)
+    rev = tmp_path / "rev.npz"  # same tiles, reversed order, all zeros
+    save_probs(str(rev), ids[::-1], [float(MPPS[i]) for i in ids[::-1]], [np.zeros((256, 256), np.float32)] * 4)
+    out = tmp_path / "ens.npz"
+    mod.main(["--out", str(out), str(npz), str(rev)])
+    got_ids, _, got = load_probs(str(out))
+    assert got_ids == ids
+    assert np.allclose(got, np.stack(probs) / 2, atol=1e-3)
+    bad = tmp_path / "bad.npz"
+    save_probs(str(bad), ["ID_X"], [0.2953], [np.zeros((256, 256), np.float32)])
+    with pytest.raises(SystemExit):
+        mod.main(["--out", str(tmp_path / "x.npz"), str(npz), str(bad)])

@@ -90,6 +90,11 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   save val and test probabilities. First E06 attempt (4 Dec) stopped by the old epoch-1 guard
   (epoch 1 = 1366 s, projected 11.4 h); timing benchmark (6 Dec, `outputs/timing/`): steady epoch
   359 s (DINOv2 448), 271 s (ConvNeXt), validation CPU search 148 s with APLS/TOPO.
+- **E07 result** (6 Dec, 30 epochs, guard not triggered; train 112 s/epoch vs 112 s benchmarked, validation
+  median 131 s vs ~159 s, epoch-2 validation 242 s): best epoch 26, val F1 mix 0.4759. Offline combined~
+  **0.4823** at thr 0.02 (E04 0.4828): **not adopted**. **Ensemble E04 + E07** (mean of probabilities,
+  `scripts/ensemble_probs.py`): combined~ **0.5002** at thr 0.25 (+0.0174; plateau ≥ 0.497 from 0.04 to 0.35),
+  F1 mix 0.4946: **meets the criterion**. Outputs in `outputs/e07/`, `outputs/ens_e04_e07/`.
 - **Adoption criterion for E06/E07, fixed 6 Dec BEFORE seeing results:** offline comparison on fold 0
   with `tune_offline.py` (grid from 0.01, no post-processing); metric = combined~ at the best threshold,
   against E04's **0.4828**. An encoder is adopted only if it improves by **≥ +0.010** (i.e. ≥ 0.4928).
@@ -99,6 +104,7 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   between both, so the **real cap is 30 h** (the API's 21,600 s stays unexplained). After every run,
   record the API value and the time used. Log:
   - 6 Dec 13:01–13:02, before E07: API 438 s used of 21,600 s; Settings 29 h 52 m available of 30 h (≈ 8 min used).
+  - 7 Dec 08:29, after E07 / before E06: API 6,150 s used of 21,600 s (E07 ≈ 5,712 s = 1 h 35 min); Settings: not read yet.
 - Clean leaderboard reference: ~0.63 top, ~0.57 top 50, ~0.54 top half (24 Nov). Public LB now has
   1.0/0.99 scores that are almost certainly leaks: ignore them.
 
@@ -119,7 +125,7 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
 - `kaggle/`: `upload_src.sh` (private code dataset; accepts `~/.kaggle/access_token`, CLI 2.2.5 in
   `.venv` needs `six`), `make_notebook.py --mode smoke|full|dinov2|convnext|probs|timing`.
 - `src/roadseg/bench.py` (6 Dec): timing benchmark; `scripts/submission_from_probs.py`: CPU submission
-  from saved test probabilities.
+  from saved test probabilities; `scripts/ensemble_probs.py` (7 Dec): mean of several models' saved probabilities.
 
 ## Next work (in order)
 1. `src/` package: metric (buffered F1 per the challenge page; APLS/TOPO approximations clearly
