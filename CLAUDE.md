@@ -104,7 +104,20 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   between both, so the **real cap is 30 h** (the API's 21,600 s stays unexplained). After every run,
   record the API value and the time used. Log:
   - 6 Dec 13:01–13:02, before E07: API 438 s used of 21,600 s; Settings 29 h 52 m available of 30 h (≈ 8 min used).
-  - 7 Dec 08:29, after E07 / before E06: API 6,150 s used of 21,600 s (E07 ≈ 5,712 s = 1 h 35 min); Settings: not read yet.
+  - 7 Dec 08:29–08:31, after E07 / before E06: API 6,150 s used of 21,600 s (E07 ≈ 5,712 s = 1 h 35 min);
+    Settings 28 h 17 min available of 30 h (Pablo, 08:31). Real limit: **30 h/week**.
+- Kaggle allows at most **2 batch GPU sessions at once** (push refused 7 Dec: "Maximum batch GPU session
+  count of 2 reached"); a QUEUED session counts. Our kernels ask only `enable_gpu: true` (no `machine_shape`);
+  every run so far got one Tesla T4 (logs). E06 v3 queued from 08:29 while a new kernel started at once.
+- **Folds depend on the scikit-learn version** (StratifiedGroupKFold computed at run time): the Kaggle image
+  used by E04/E07 gives validation sizes 1470/1370/1355/1589/1462 for folds 0-4; local sklearn 1.9.1 gives
+  ~1449 each. Offline scoring reads IDs from the .npz, so it is unaffected; the folds kernels assert the
+  Kaggle partition before training.
+- **E08** = E04 + E07 ensemble (mean of test probabilities, `outputs/e08/test_probs.npz`): submissions
+  `outputs/e08_t025/` (thr 0.25, best combined~ offline) and `outputs/e08_t005/` (thr 0.05), 7 Dec, not uploaded.
+- **Folds 1-4** (approved 7 Dec): kernels `hotosm-roadseg-folds-resnet34` (budget 5 h) and
+  `hotosm-roadseg-folds-convnext` (8 h), `make_notebook.py --mode folds_resnet34|folds_convnext`; E07 settings;
+  outputs `/kaggle/working/fold<k>/` (val_probs, test_probs, run/best.pt).
 - Clean leaderboard reference: ~0.63 top, ~0.57 top 50, ~0.54 top half (24 Nov). Public LB now has
   1.0/0.99 scores that are almost certainly leaks: ignore them.
 
@@ -123,7 +136,7 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
 - `scripts/tune_offline.py` (4 Dec): threshold × gap × spur grid on saved fold-0 validation
   probabilities (`val_probs.npz`, float16), reports F1 / APLS~ / TOPO~ / combined~ per city and test mix.
 - `kaggle/`: `upload_src.sh` (private code dataset; accepts `~/.kaggle/access_token`, CLI 2.2.5 in
-  `.venv` needs `six`), `make_notebook.py --mode smoke|full|dinov2|convnext|probs|timing`.
+  `.venv` needs `six`), `make_notebook.py --mode smoke|full|dinov2|convnext|probs|timing|folds_resnet34|folds_convnext`.
 - `src/roadseg/bench.py` (6 Dec): timing benchmark; `scripts/submission_from_probs.py`: CPU submission
   from saved test probabilities; `scripts/ensemble_probs.py` (7 Dec): mean of several models' saved probabilities.
 

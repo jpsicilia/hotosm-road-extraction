@@ -4,6 +4,8 @@
     python kaggle/make_notebook.py --mode smoke   # 2 epochs, catches errors before the long run
     python kaggle/make_notebook.py --mode full    # 30 epochs
     python kaggle/make_notebook.py --mode dinov2  # DINOv2 ViT-S/14 encoder: only after the forum declaration (D7)
+    python kaggle/make_notebook.py --mode folds_resnet34   # folds 1-4 one after another, own kernel
+    python kaggle/make_notebook.py --mode folds_convnext
 
 Writes kaggle/notebook/hotosm_train.ipynb and kaggle/notebook/kernel-metadata.json.
 Push with:  kaggle kernels push -p kaggle/notebook
@@ -313,12 +315,116 @@ for f in ("val_probs.npz", "test_probs.npz"):
 """),
 ]
 
+# Folds 1-4 (Pablo, 7 Dec): one kernel per encoder, folds run one after another with E07's settings
+# (30 epochs, validation every 2 epochs + last, F1 only, checkpoint by F1, val/test probabilities per fold).
+# Guard: before each fold, the time left in BUDGET_HOURS is shared among the folds still to run and passed
+# as --max-hours, so after fold 1's epoch 2 the run stops if 4 x its projection exceeds the budget.
+FOLDS_MODES = {
+    "folds_resnet34": {"ENCODER": "resnet34", "BUDGET_HOURS": 5.0},
+    "folds_convnext": {"ENCODER": "convnext_small", "BUDGET_HOURS": 8.0},
+}
+FOLDS_KERNELS = {m: f"{OWNER}/hotosm-roadseg-{m.replace('_', '-')}" for m in FOLDS_MODES}
+FOLDS_CELLS = [
+    ("markdown", """# HOTOSM road segmentation: folds 1-4 ({ENCODER})
+
+Same settings as E07 (fold 0): 30 epochs, validation every 2 epochs and the last (F1 only; APLS/TOPO
+offline), checkpoint by F1, float16 validation and test probabilities saved per fold in
+`/kaggle/working/fold<k>/`. Folds run one after another; the time budget ({BUDGET_HOURS} h) is shared
+among the folds still to run and enforced by the training guard after epoch 2. Code: dataset `{src}`."""),
+    ("code", """MODE = "{mode}"
+FOLDS = [1, 2, 3, 4]
+ENCODER = "{ENCODER}"
+BUDGET_HOURS = {BUDGET_HOURS}  # whole kernel, all folds; each fold gets (time left) / (folds left)
+EPOCHS = 30
+EVAL_EVERY = 2
+SELECT_BY = "f1"
+ENCODER_LR_MULT = 1.0
+VIT_INPUT = 448  # unused (DINOv2 only)
+BATCH_SIZE = 16
+LR = 0.0003
+WORKERS = 4
+SEED = 42"""),
+    CELLS[2], CELLS[3], CELLS[4], CELLS[5],
+    ("code", """# The folds are computed at run time by scikit-learn's StratifiedGroupKFold, whose assignment depends on
+# the sklearn version (local 1.9.1 gives 1449 validation tiles in fold 0). Stop at once unless this image
+# reproduces the partition used by E04 / E07 (fold 0 = 1470 tiles), so folds 1-4 complement that fold 0.
+import sklearn
+EXPECTED = {0: 1470, 1: 1370, 2: 1355, 3: 1589, 4: 1462}  # Kaggle, E04 / E07 logs
+sizes = folds["fold"].value_counts().sort_index().to_dict()
+print("sklearn", sklearn.__version__, "| validation tiles per fold:", sizes)
+assert sizes == EXPECTED, f"fold partition differs from E04/E07: {sizes}"
+"""),
+    ("code", """# Train and predict each fold in turn. A fold stopped by the guard (or failing) ends the loop;
+# folds already finished keep their outputs.
+import json, time
+from concurrent.futures import ThreadPoolExecutor
+def run(cmd):
+    env = {**os.environ, "PYTHONPATH": CODE_DIR}
+    print("$", " ".join(cmd), flush=True)
+    p = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    for line in p.stdout:
+        print(line, end="", flush=True)
+    if p.wait() != 0:
+        raise RuntimeError(f"command failed with code {p.returncode}")
+
+def _read(path):
+    with open(path, "rb") as fh:
+        return len(fh.read())
+t0 = time.time()
+paths = [f"{DATA_DIR}/images/{n}" for n in os.listdir(f"{DATA_DIR}/images")]
+with ThreadPoolExecutor(16) as ex:
+    nbytes = sum(ex.map(_read, paths))
+print(f"pre-read {len(paths)} images, {nbytes / 2**30:.2f} GiB in {time.time() - t0:.0f} s", flush=True)
+
+T_START = time.time()
+done = []
+for i, fold in enumerate(FOLDS):
+    left_h = BUDGET_HOURS - (time.time() - T_START) / 3600
+    share_h = left_h / (len(FOLDS) - i)
+    print(f"\\n===== FOLD {fold}: {left_h:.2f} h of budget left, --max-hours {share_h:.2f} =====", flush=True)
+    FD = f"/kaggle/working/fold{fold}"
+    os.makedirs(FD, exist_ok=True)
+    try:
+        run([sys.executable, "-m", "roadseg.train", "--data-dir", DATA_DIR, "--train-csv", f"{DATA_DIR}/Train.csv",
+             "--mosaic-csv", MOSAIC_CSV, "--fold", str(fold), "--epochs", str(EPOCHS),
+             "--batch-size", str(BATCH_SIZE), "--lr", str(LR), "--workers", str(WORKERS), "--seed", str(SEED),
+             "--select-by", SELECT_BY, "--out", f"{FD}/run", "--encoder", ENCODER,
+             "--encoder-lr-mult", str(ENCODER_LR_MULT), "--max-hours", f"{share_h:.3f}",
+             "--vit-input", str(VIT_INPUT), "--eval-every", str(EVAL_EVERY), "--no-topology-report",
+             "--save-val-probs", f"{FD}/val_probs.npz"])
+        run([sys.executable, "-m", "roadseg.predict", "--data-dir", DATA_DIR, "--test-csv", f"{DATA_DIR}/Test.csv",
+             "--checkpoint", f"{FD}/run/best.pt", "--out", f"{FD}/test_lines.csv", "--workers", str(WORKERS),
+             "--save-probs", f"{FD}/test_probs.npz"])
+    except RuntimeError as e:
+        print(f"FOLD {fold} STOPPED or failed ({e}); folds after it are not run.", flush=True)
+        break
+    if os.path.exists(f"{FD}/run/last.pt"):
+        os.remove(f"{FD}/run/last.pt")  # keep best.pt only: outputs stay small
+    best = json.load(open(f"{FD}/run/history.json"))["best"]
+    done.append({"fold": fold, "epoch": best["epoch"], "thr": best["threshold"], "f1_mix": best["f1_test_mix"],
+                 **{f"f1_{k}": v for k, v in best["f1_by_city"].items()},
+                 "hours": (time.time() - T_START) / 3600})
+    print(f"FOLD {fold} done: {done[-1]}", flush=True)
+
+import pandas as pd
+print(f"\\nfolds finished: {[d['fold'] for d in done]} | total {(time.time() - T_START) / 3600:.2f} h")
+if done:
+    display(pd.DataFrame(done).round(4))
+for d in done:
+    for f in ("val_probs.npz", "test_probs.npz"):
+        path = f"/kaggle/working/fold{d['fold']}/{f}"
+        print(path, f"{os.path.getsize(path) / 2**20:.0f} MB")
+"""),
+]
+
 
 def build(mode: str) -> dict:
     if mode == "probs":
         params, cell_list = {"mode": mode, "src": SRC_DATASET, "train_kernel": TRAIN_KERNEL}, PROBS_CELLS
     elif mode == "timing":
         params, cell_list = {"mode": mode, "src": SRC_DATASET, "probs_kernel": PROBS_KERNEL}, TIMING_CELLS
+    elif mode in FOLDS_MODES:
+        params, cell_list = {**FOLDS_MODES[mode], "mode": mode, "src": SRC_DATASET}, FOLDS_CELLS
     else:
         params, cell_list = {**MODES[mode], "mode": mode, "src": SRC_DATASET}, CELLS
     cells = []
@@ -336,7 +442,7 @@ def build(mode: str) -> dict:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=sorted(MODES) + ["probs", "timing"], default="smoke",
+    ap.add_argument("--mode", choices=sorted(MODES) + ["probs", "timing"] + sorted(FOLDS_MODES), default="smoke",
                     help="probs: no training, probabilities from the train kernel's best.pt")
     a = ap.parse_args()
     probs = a.mode == "probs"
@@ -346,6 +452,8 @@ def main():
         out, code_file, kernel = os.path.join(HERE, "notebook_timing"), "hotosm_timing.ipynb", TIMING_KERNEL
     elif a.mode == "convnext":
         out, code_file, kernel = os.path.join(HERE, "notebook_convnext"), "hotosm_train.ipynb", CONVNEXT_KERNEL
+    elif a.mode in FOLDS_MODES:
+        out, code_file, kernel = os.path.join(HERE, f"notebook_{a.mode}"), "hotosm_folds.ipynb", FOLDS_KERNELS[a.mode]
     elif a.mode == "dinov2":
         out, code_file, kernel = os.path.join(HERE, "notebook_dinov2"), "hotosm_train.ipynb", DINOV2_KERNEL
     else:
