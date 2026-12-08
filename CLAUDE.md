@@ -118,6 +118,10 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
 - **E06 adopted** (7 Dec): v5 (code 4e03423, 30 epochs, best epoch 22, val F1 mix 0.4896), offline combined~
   **0.5025** at thr 0.03 (≥ 0.4928). Fold 0 ensembles: E04+E06 0.5035, E06+E07 **0.5101**, E04+E06+E07 0.5090
   (E04+E07 0.5002): E06 adds to the ensemble.
+- **Out-of-fold, 5 folds, 7,246 tiles (7 Dec, `outputs/oof/`, `scripts/oof_probs.py`)**: combined~ at thr 0.05 /
+  best: ResNet-34 0.4775 / 0.4775 (0.05), ConvNeXt 0.4723 / 0.4771 (0.02), **ResNet + ConvNeXt 0.4934 / 0.4937**
+  (0.15; flat 0.04-0.25). Per-fold F1 mix at 0.05: ResNet 0.471 ± 0.013, ConvNeXt 0.470 ± 0.010, ensemble
+  0.485 ± 0.012, ensemble better than both encoders in all 5 folds.
 - **Submission rule (Pablo, 7 Dec): threshold 0.05** (low thresholds beat the local optimum twice on public).
   Ensemble submissions, not uploaded: `outputs/sub_a_rc5f_t005/` (ResNet 5 folds + ConvNeXt 5 folds) and
   `outputs/sub_b_rc5f_e06_t005/` (+ E06), test = mean of each encoder's fold models, then equal-weight mean.
