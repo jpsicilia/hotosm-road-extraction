@@ -130,3 +130,30 @@ def city_sampler(ids: list[str], mpps: dict[str, float], num_samples: int | None
     w = torch.tensor([weights[city_of(mpps[i])] for i in ids], dtype=torch.double)
     g = torch.Generator().manual_seed(seed)
     return WeightedRandomSampler(w, num_samples or len(ids), replacement=True, generator=g)
+
+
+class MixedBatchSampler(torch.utils.data.Sampler):
+    """E10: batches of `batch_size` indices into ConcatDataset([main, extra]): `extra_per_batch` drawn uniformly
+    (with replacement) from the extra dataset (indices offset by `main_size`), the rest from `main_sampler`
+    (our city-weighted sampler, which must yield num_batches * (batch_size - extra_per_batch) indices).
+    The number of batches per epoch is fixed, so the total number of iterations matches a run without extras."""
+
+    def __init__(self, main_sampler, main_size: int, extra_size: int, batch_size: int, extra_per_batch: int,
+                 num_batches: int, seed: int = 0):
+        if not 0 < extra_per_batch < batch_size:
+            raise ValueError("extra_per_batch must be between 1 and batch_size - 1")
+        self.main_sampler, self.main_size, self.extra_size = main_sampler, main_size, extra_size
+        self.batch_size, self.extra_per_batch, self.num_batches = batch_size, extra_per_batch, num_batches
+        self.generator = torch.Generator().manual_seed(seed + 1)
+
+    def __len__(self) -> int:
+        return self.num_batches
+
+    def __iter__(self):
+        n_main = self.batch_size - self.extra_per_batch
+        main = list(self.main_sampler)
+        if len(main) < self.num_batches * n_main:
+            raise ValueError("main sampler yields too few indices for the requested batches")
+        for b in range(self.num_batches):
+            extra = torch.randint(0, self.extra_size, (self.extra_per_batch,), generator=self.generator)
+            yield main[b * n_main:(b + 1) * n_main] + [self.main_size + int(e) for e in extra]

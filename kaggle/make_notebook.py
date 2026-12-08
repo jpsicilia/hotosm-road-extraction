@@ -22,7 +22,8 @@ DATASETS = [f"{OWNER}/road-extrension-data-train",  # sic: the typo is in the re
             f"{OWNER}/road-extension-data-test", SRC_DATASET]
 _BASE = {"SELECT_BY": "f1", "USE_TTA": False, "ENCODER": "resnet34", "ENCODER_LR_MULT": 1.0,
          "LR": 3e-4, "SAVE_PROBS": True, "CLOSE_GAPS_M": 0.0, "PRUNE_SPURS_M": 0.0, "MAX_HOURS": 0.0,
-         "VIT_INPUT": 448, "EVAL_EVERY": 1, "NO_TOPOLOGY": False, "ORIENT_WEIGHT": 0.0}
+         "VIT_INPUT": 448, "EVAL_EVERY": 1, "NO_TOPOLOGY": False, "ORIENT_WEIGHT": 0.0,
+         "EXTRA_PER_BATCH": 0}
 MODES = {
     "smoke": {**_BASE, "EPOCHS": 2},
     "full": {**_BASE, "EPOCHS": 30},
@@ -37,6 +38,11 @@ MODES = {
     # plus a road-orientation head (36 classes, cross-entropy on road pixels, weight 0.5). Own kernel.
     "orient": {**_BASE, "EPOCHS": 30, "MAX_HOURS": 2.0, "EVAL_EVERY": 2, "NO_TOPOLOGY": True,
                "ORIENT_WEIGHT": 0.5},
+    # E10 (Pablo, 8 Dec): E06 v5 (DINOv2 448, 30 epochs, encoder lr x 0.1, validation every 2 epochs, guard 4 h)
+    # plus SpaceNet 3 tiles (Khartoum, Shanghai, Vegas) as 5 of every 16 tiles per batch (31 %), same 361
+    # batches per epoch as E06; validation on our fold-0 tiles only. Tiles from the CPU kernel (pinned version).
+    "e10": {**_BASE, "EPOCHS": 30, "ENCODER": "dinov2_vits14", "ENCODER_LR_MULT": 0.1, "MAX_HOURS": 4.0,
+            "EVAL_EVERY": 2, "NO_TOPOLOGY": True, "EXTRA_PER_BATCH": 5},
 }
 
 CELLS = [
@@ -62,6 +68,7 @@ MAX_HOURS = {MAX_HOURS}  # stop at the guard epoch (4) if the projected run is l
 EVAL_EVERY = {EVAL_EVERY}  # validate every N epochs and at the last one
 NO_TOPOLOGY = {NO_TOPOLOGY}  # True: F1 only during training; approximate APLS/TOPO offline
 ORIENT_WEIGHT = {ORIENT_WEIGHT}  # E09: weight of the road-orientation head loss (0 = off); masks only at inference
+EXTRA_PER_BATCH = {EXTRA_PER_BATCH}  # E10: SpaceNet tiles in every batch of BATCH_SIZE (0 = off)
 FOLD = 0
 BATCH_SIZE = 16
 LR = {LR}
@@ -155,6 +162,20 @@ with ThreadPoolExecutor(16) as ex:
 print(f"pre-read {len(paths)} images, {nbytes / 2**30:.2f} GiB in {time.time() - t0:.0f} s", flush=True)
 
 OUT = "/kaggle/working/run"
+EXTRA_ARGS = []
+if EXTRA_PER_BATCH:  # E10: SpaceNet tiles from the attached CPU kernel output (images.tar + tiles.csv)
+    import tarfile
+    found = glob.glob(f"{INPUT}/**/hotosm-roadseg-spacenet/**/tiles.csv", recursive=True)
+    assert len(found) == 1, found
+    SN_DIR, SN_LOCAL = os.path.dirname(found[0]), "/kaggle/tmp_spacenet"
+    os.makedirs(SN_LOCAL, exist_ok=True)
+    t0 = time.time()
+    with tarfile.open(f"{SN_DIR}/images.tar") as tf:
+        tf.extractall(SN_LOCAL)
+    n_sn = len(os.listdir(f"{SN_LOCAL}/images"))
+    print(f"SpaceNet tiles: {n_sn} images extracted in {time.time() - t0:.0f} s from {SN_DIR}", flush=True)
+    EXTRA_ARGS = ["--extra-data-dir", SN_LOCAL, "--extra-csv", f"{SN_DIR}/tiles.csv",
+                  "--extra-per-batch", str(EXTRA_PER_BATCH)]
 run([sys.executable, "-m", "roadseg.train", "--data-dir", DATA_DIR, "--train-csv", f"{DATA_DIR}/Train.csv",
      "--mosaic-csv", MOSAIC_CSV, "--fold", str(FOLD), "--epochs", str(EPOCHS), "--batch-size", str(BATCH_SIZE),
      "--lr", str(LR), "--workers", str(WORKERS), "--seed", str(SEED), "--select-by", SELECT_BY, "--out", OUT,
@@ -162,7 +183,7 @@ run([sys.executable, "-m", "roadseg.train", "--data-dir", DATA_DIR, "--train-csv
      "--encoder", ENCODER, "--encoder-lr-mult", str(ENCODER_LR_MULT), "--max-hours", str(MAX_HOURS),
      "--vit-input", str(VIT_INPUT), "--eval-every", str(EVAL_EVERY), "--orientation-weight", str(ORIENT_WEIGHT)]
     + (["--no-topology-report"] if NO_TOPOLOGY else [])
-    + (["--save-val-probs", "/kaggle/working/val_probs.npz"] if SAVE_PROBS else []))
+    + (["--save-val-probs", "/kaggle/working/val_probs.npz"] if SAVE_PROBS else []) + EXTRA_ARGS)
 """),
     ("code", """# Validation summary (fold 0). APLS / TOPO / combined are APPROXIMATIONS (metric.py).
 import json
@@ -206,6 +227,54 @@ TIMING_DINOV3_KERNEL = f"{OWNER}/hotosm-roadseg-timing-dinov3"
 TIMING_CONFIGS = {"timing": "resnet34_256,dinov2_448,dinov2_336,convnext_small_256",
                   "timing_dinov3": "dinov3_vitl16_256,dinov3_vitl16_448"}
 ORIENT_KERNEL = f"{OWNER}/hotosm-roadseg-orient"
+E10_KERNEL = f"{OWNER}/hotosm-roadseg-e10"
+SPACENET_KERNEL = f"{OWNER}/hotosm-roadseg-spacenet"  # CPU only: SpaceNet 3 tiles for E10
+SPACENET_VERSION = 1  # pinned version of the CPU kernel output that E10 reads (checked overlays)
+SPACENET_CELLS = [
+    ("markdown", """# HOTOSM road segmentation: SpaceNet 3 Roads tiles for E10 (CPU, no GPU quota)
+
+SpaceNet 3 Roads (CC BY-SA 4.0), downloaded over anonymous HTTPS from the public bucket
+`s3://spacenet-dataset/spacenet/SN3_roads/train/` (AOIs Khartoum, Shanghai, Las Vegas; PS-RGB and the
+road label CSV only). Per image: 2-98 % stretch per band to 8 bits, resample to square 0.295 m pixels,
+256 px tiles, tiles with > 5 % no-data dropped, lines (WKT_Pix) scaled and clipped like the image.
+Outputs: `spacenet/images.tar`, `spacenet/tiles.csv`, `spacenet/provenance.csv` (S3 key, size, ETag),
+`spacenet/overlays/<city>.png`. Code: dataset `{src}` (mode {mode})."""),
+    ("code", """import glob, os, shutil, subprocess, sys, tarfile, time
+INPUT = "/kaggle/input"
+try:
+    import tifffile
+except ImportError:
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "tifffile"], check=True)
+pkg = [p for p in glob.glob(f"{INPUT}/**/roadseg/__init__.py", recursive=True)
+       if os.path.exists(os.path.join(os.path.dirname(os.path.dirname(p)), "VERSION"))]
+assert len(pkg) == 1, pkg
+SRC_ROOT = os.path.dirname(os.path.dirname(pkg[0]))
+CODE_DIR = "/kaggle/working/code"
+shutil.copytree(f"{SRC_ROOT}/roadseg", f"{CODE_DIR}/roadseg", dirs_exist_ok=True)
+print("roadseg version:", open(f"{SRC_ROOT}/VERSION").read().strip(), "| cpus", os.cpu_count())
+"""),
+    ("code", """OUT = "/kaggle/working/spacenet"
+TMP = "/kaggle/tmp_spacenet"  # images outside /kaggle/working: only the tar is kept as output
+env = {**os.environ, "PYTHONPATH": CODE_DIR}
+t0 = time.time()
+p = subprocess.Popen([sys.executable, "-m", "roadseg.spacenet", "--out", TMP, "--workers", str(os.cpu_count()),
+                      "--aois", "AOI_5_Khartoum,AOI_4_Shanghai,AOI_2_Vegas"],
+                     env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+for line in p.stdout:
+    print(line, end="", flush=True)
+assert p.wait() == 0, p.returncode
+os.makedirs(OUT, exist_ok=True)
+with tarfile.open(f"{OUT}/images.tar", "w") as tf:  # PNGs are already compressed
+    tf.add(f"{TMP}/images", arcname="images")
+for f in ("tiles.csv", "provenance.csv"):
+    shutil.copy(f"{TMP}/{f}", OUT)
+shutil.copytree(f"{TMP}/overlays", f"{OUT}/overlays", dirs_exist_ok=True)
+print(f"done in {(time.time() - t0) / 60:.1f} min")
+for f in sorted(os.listdir(OUT)):
+    q = f"{OUT}/{f}"
+    print(f, f"{os.path.getsize(q) / 2**20:.0f} MB" if os.path.isfile(q) else "")
+"""),
+]
 TIMING_CELLS = [
     ("markdown", """# HOTOSM road segmentation: timing benchmark (no real training)
 
@@ -463,7 +532,8 @@ def tta_models(encoders) -> list[tuple]:
     return rows
 
 
-TTA_MODES = {"tta_dinov2": ("dinov2_vits14",), "tta_rc": ("resnet34", "convnext_small")}
+TTA_MODES = {"tta_dinov2": ("dinov2_vits14",), "tta_rc": ("resnet34", "convnext_small"),
+             "tta_dinov2_b": ("dinov2_vits14",)}  # -b: same notebook, new kernel (v1 stuck in the queue, 8 Dec)
 TTA_KERNELS = {m: f"{OWNER}/hotosm-roadseg-{m.replace('_', '-')}" for m in TTA_MODES}
 TTA_CELLS = [
     ("markdown", """# HOTOSM road segmentation: 8-way TTA ({mode})
@@ -520,6 +590,8 @@ def build(mode: str) -> dict:
         cell_list = TIMING_CELLS
     elif mode in FOLDS_MODES:
         params, cell_list = {**FOLDS_MODES[mode], "mode": mode, "src": SRC_DATASET}, FOLDS_CELLS
+    elif mode == "spacenet_prep":
+        params, cell_list = {"mode": mode, "src": SRC_DATASET}, SPACENET_CELLS
     elif mode in TTA_MODES:
         params = {"mode": mode, "src": SRC_DATASET, "models": repr(tta_models(TTA_MODES[mode]))}
         cell_list = TTA_CELLS
@@ -540,7 +612,8 @@ def build(mode: str) -> dict:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=sorted(MODES) + ["probs", "timing", "timing_dinov3"] + sorted(FOLDS_MODES) + sorted(TTA_MODES), default="smoke",
+    ap.add_argument("--mode", choices=sorted(MODES) + ["probs", "timing", "timing_dinov3"] + sorted(FOLDS_MODES) + sorted(TTA_MODES)
+                    + ["spacenet_prep"], default="smoke",
                     help="probs: no training, probabilities from the train kernel's best.pt")
     a = ap.parse_args()
     probs = a.mode == "probs"
@@ -557,6 +630,10 @@ def main():
         out, code_file, kernel = os.path.join(HERE, "notebook_convnext"), "hotosm_train.ipynb", CONVNEXT_KERNEL
     elif a.mode in FOLDS_MODES:
         out, code_file, kernel = os.path.join(HERE, f"notebook_{a.mode}"), "hotosm_folds.ipynb", FOLDS_KERNELS[a.mode]
+    elif a.mode == "spacenet_prep":
+        out, code_file, kernel = os.path.join(HERE, "notebook_spacenet"), "hotosm_spacenet.ipynb", SPACENET_KERNEL
+    elif a.mode == "e10":
+        out, code_file, kernel = os.path.join(HERE, "notebook_e10"), "hotosm_train.ipynb", E10_KERNEL
     elif a.mode in TTA_MODES:
         out, code_file, kernel = os.path.join(HERE, f"notebook_{a.mode}"), "hotosm_tta.ipynb", TTA_KERNELS[a.mode]
     elif a.mode == "dinov2":
@@ -571,6 +648,11 @@ def main():
             "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": True,
             "dataset_sources": DATASETS, "competition_sources": [],
             "kernel_sources": [TRAIN_KERNEL] if probs else [PROBS_KERNEL] if a.mode in TIMING_CONFIGS else []}
+    if a.mode == "spacenet_prep":  # CPU only: no GPU quota; Internet for the S3 download
+        meta["enable_gpu"] = False
+        meta["dataset_sources"] = [SRC_DATASET]
+    if a.mode == "e10":
+        meta["kernel_sources"] = [f"{SPACENET_KERNEL}/{SPACENET_VERSION}"]
     if a.mode in TTA_MODES:  # pinned versions of exactly the kernels this mode reads
         slugs = sorted({m[3] for m in tta_models(TTA_MODES[a.mode])} | {m[5] for m in tta_models(TTA_MODES[a.mode])})
         meta["kernel_sources"] = [f"{OWNER}/{s}/{TTA_SOURCES[s]}" for s in slugs]

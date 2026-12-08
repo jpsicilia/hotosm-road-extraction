@@ -145,6 +145,11 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   Source (8 Dec): public bucket `s3://spacenet-dataset/spacenet/SN3_roads/train/AOI_*/` (anonymous HTTPS works);
   PS-RGB = 1300x1300 GeoTIFF uint16 (11-bit DN, uncompressed, EPSG:4326, 2.7e-6 deg/px), labels LineString
   GeoJSON (CRS84) and `*_road_labels.csv` with pixel WKT. Third-party Kaggle copies exist (not used: fidelity unknown).
+  **Approved 8 Dec: Khartoum + Shanghai + Las Vegas (no Paris). Pablo declared SpaceNet 3 (source and licence) on
+  the Zindi forum on 8 Dec, in his thread "Pretrained model disclosure".** Prep: `roadseg.spacenet` in the CPU
+  kernel `hotosm-roadseg-spacenet` (`--mode spacenet_prep`; S3 keys, sizes and ETags in `provenance.csv`); 3 control
+  overlays (one per city) shown to Pablo before training. Training: `--mode e10`, kernel `hotosm-roadseg-e10`,
+  `--extra-per-batch 5` (5 of 16 = 31 %), 361 batches per epoch as E06.
 - GPU quota 8 Dec 07:43 (API): 73,313 s used (20.4 h of 30 h).
 - **Submission rule (Pablo, 7 Dec): threshold 0.05** (low thresholds beat the local optimum twice on public).
   Ensemble submissions, not uploaded: `outputs/sub_a_rc5f_t005/` (ResNet 5 folds + ConvNeXt 5 folds) and
@@ -189,7 +194,7 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
 - `scripts/tune_offline.py` (4 Dec): threshold × gap × spur grid on saved fold-0 validation
   probabilities (`val_probs.npz`, float16), reports F1 / APLS~ / TOPO~ / combined~ per city and test mix.
 - `kaggle/`: `upload_src.sh` (private code dataset; accepts `~/.kaggle/access_token`, CLI 2.2.5 in
-  `.venv` needs `six`), `make_notebook.py --mode smoke|full|dinov2|convnext|orient|probs|timing|timing_dinov3|folds_resnet34|folds_convnext|folds_dinov2|tta_dinov2|tta_rc`.
+  `.venv` needs `six`), `make_notebook.py --mode smoke|full|dinov2|convnext|orient|probs|timing|timing_dinov3|folds_resnet34|folds_convnext|folds_dinov2|tta_dinov2|tta_rc|tta_dinov2_b|spacenet_prep|e10`.
 - `src/roadseg/bench.py` (6 Dec): timing benchmark; `scripts/submission_from_probs.py`: CPU submission
   from saved test probabilities; `scripts/ensemble_probs.py` (7 Dec): mean of several models' saved probabilities.
 

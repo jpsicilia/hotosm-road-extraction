@@ -22,7 +22,7 @@ from torch.utils.data import DataLoader
 
 from .config import SEED
 from .cv import load_folds, split
-from .dataset import TileDataset, city_sampler
+from .dataset import MixedBatchSampler, TileDataset, city_sampler
 from .geometry import ORIENT_IGNORE
 from .model import ENCODERS, BceDiceLoss, build_model
 from .predict import SELECT_KEYS, load_truths, predict_probs, save_probs, search_threshold, truths_for
@@ -179,6 +179,10 @@ def main(argv=None):
                     help="E09: weight of the road-orientation cross-entropy (second decoder head); 0 = off")
     ap.add_argument("--orientation-classes", type=int, default=36,
                     help="E09: orientation bins over 0-180 degrees (36 -> 5 degrees)")
+    ap.add_argument("--extra-data-dir", default=None, help="E10: folder with images/<ID>.png of external tiles")
+    ap.add_argument("--extra-csv", default=None, help="E10: external tiles (ID, geometry, metres_per_pixel)")
+    ap.add_argument("--extra-per-batch", type=int, default=0,
+                    help="E10: external tiles in every training batch (same batches per epoch as without)")
     ap.add_argument("--seed", type=int, default=SEED)
     ap.add_argument("--out", default="run")
     a = ap.parse_args(argv)
@@ -201,10 +205,26 @@ def main(argv=None):
     train_ds = TileDataset(a.data_dir, train_ids, mpps, labels, augment=True, orientation_classes=n_orient)
     val_ds = TileDataset(a.data_dir, val_ids, mpps, labels, augment=False)
     g = torch.Generator().manual_seed(a.seed)
-    train_loader = DataLoader(train_ds, batch_size=a.batch_size,
-                              sampler=city_sampler(train_ids, mpps, seed=a.seed),
-                              num_workers=a.workers, pin_memory=device == "cuda", drop_last=True,
-                              worker_init_fn=_worker_init, generator=g, persistent_workers=a.workers > 0)
+    if a.extra_per_batch:
+        import pandas as pd
+        from torch.utils.data import ConcatDataset
+        extra = pd.read_csv(a.extra_csv)
+        extra_ds = TileDataset(a.extra_data_dir, extra["ID"].tolist(), dict(zip(extra["ID"], extra["metres_per_pixel"])),
+                               dict(zip(extra["ID"], extra["geometry"])), augment=True)
+        num_batches = len(train_ids) // a.batch_size  # as without extras: same iterations per epoch
+        main = city_sampler(train_ids, mpps, num_samples=num_batches * (a.batch_size - a.extra_per_batch), seed=a.seed)
+        batches = MixedBatchSampler(main, len(train_ds), len(extra_ds), a.batch_size, a.extra_per_batch,
+                                    num_batches, seed=a.seed)
+        print(f"extra tiles: {len(extra_ds)} from {a.extra_csv} | {a.extra_per_batch} of {a.batch_size} per batch, "
+              f"{num_batches} batches per epoch", flush=True)
+        train_loader = DataLoader(ConcatDataset([train_ds, extra_ds]), batch_sampler=batches,
+                                  num_workers=a.workers, pin_memory=device == "cuda",
+                                  worker_init_fn=_worker_init, generator=g, persistent_workers=a.workers > 0)
+    else:
+        train_loader = DataLoader(train_ds, batch_size=a.batch_size,
+                                  sampler=city_sampler(train_ids, mpps, seed=a.seed),
+                                  num_workers=a.workers, pin_memory=device == "cuda", drop_last=True,
+                                  worker_init_fn=_worker_init, generator=g, persistent_workers=a.workers > 0)
     val_loader = DataLoader(val_ds, batch_size=a.batch_size * 2, shuffle=False, num_workers=a.workers)
 
     model = build_model(pretrained=True, weights_path=a.weights_path, encoder=a.encoder,
