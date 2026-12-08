@@ -155,6 +155,10 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   no TTA -> TTA: ResNet 0.4775 -> 0.4890, ConvNeXt 0.4723 -> 0.4945, DINOv2 0.4896 -> 0.5026, C+D 0.5030 -> 0.5039,
   **R+C+D 0.5015 -> 0.5046: meets the rule (>= 0.5045) by 0.0001, TTA adopted.** With TTA the optimum moves up:
   trio 0.5153 at thr 0.15 (0.5124 at 0.10), C+D 0.5133 at 0.15. Outputs `outputs/tta/`, `outputs/oof/*_tta*`.
+- **TTA submissions** (8 Dec, not uploaded): trio R+C+D 5f with TTA, equal weights (`outputs/test5f/rcd_5f_tta.npz`):
+  `outputs/sub_f_rcd5f_tta_t010/` (thr 0.10) and `outputs/sub_g_rcd5f_tta_t015/` (thr 0.15). **Threshold rule for
+  TTA submissions: PENDING until Pablo sees these two public scores** (the 0.05 rule was set without TTA).
+- E10 overlays accepted by Pablo and E10 launched (8 Dec 12:50, kernel `hotosm-roadseg-e10` v1, code d724795).
 - SpaceNet tiles (8 Dec, kernel `hotosm-roadseg-spacenet` v1, 20.5 min CPU): 65,489 tiles (Khartoum 5,898, Shanghai
   31,838, Vegas 27,753; empty 15 / 29 / 15 %), 2,473 source files (23.35 GiB) in provenance.csv. Control overlays in
   `outputs/spacenet/overlays_typical/` (typical tiles) and `outputs/spacenet/spacenet/overlays/` (longest roads).
