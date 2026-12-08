@@ -136,6 +136,9 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   APLS~ **down** (0.410 vs 0.432) and TOPO~ down (0.544 vs 0.563): the orientation head did not help connectivity.
 - **DINOv3 timing only** (Pablo, 7 Dec): `vit_large_patch16_dinov3` architecture WITHOUT weights (`roadseg.bench`,
   kernel `hotosm-roadseg-timing-dinov3`); never download DINOv3 weights (D7 unchanged).
+  Result (8 Dec, T4, `outputs/timing_dinov3/`, no weights downloaded): 256 px batch 16: 0.998 s/it, 10.3 GiB,
+  epoch 429 s (train 360 + val 69), 44 epochs in 5 h (eval every 2); 448 px: OOM at batch 16, batch 8: 1.428 s/it,
+  11.6 GiB, epoch 1154 s, 15 epochs in 5 h. (DINOv2-S 448: 359 s/epoch.)
 - **Folds 1-4** (approved 7 Dec): kernels `hotosm-roadseg-folds-resnet34` (budget 5 h) and
   `hotosm-roadseg-folds-convnext` (8 h), `make_notebook.py --mode folds_resnet34|folds_convnext`; E07 settings;
   outputs `/kaggle/working/fold<k>/` (val_probs, test_probs, run/best.pt).
