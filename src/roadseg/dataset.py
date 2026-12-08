@@ -9,7 +9,7 @@ from PIL import Image
 from torch.utils.data import Dataset, WeightedRandomSampler
 
 from .config import BAND_WIDTH_PX, CITY_SAMPLING_WEIGHT, TILE_SIZE, city_of
-from .geometry import band_mask, parse_wkt
+from .geometry import band_mask, orientation_map, parse_wkt
 
 IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
@@ -37,6 +37,16 @@ def dihedral(arr: np.ndarray, k: int) -> np.ndarray:
     return out
 
 
+def dihedral_geometry(geom, k: int, size: int = TILE_SIZE):
+    """The polyline transform matching `dihedral` on the mask array (tested against it)."""
+    import shapely
+    for _ in range(k % 4):  # np.rot90 counter-clockwise on the array: (x, y) -> (y, size - x)
+        geom = shapely.transform(geom, lambda c: np.stack([c[:, 1], size - c[:, 0]], axis=1))
+    if k >= 4:  # then a horizontal flip: x -> size - x
+        geom = shapely.transform(geom, lambda c: np.stack([size - c[:, 0], c[:, 1]], axis=1))
+    return geom
+
+
 def inverse_dihedral(arr: np.ndarray, k: int) -> np.ndarray:
     out = arr[:, ::-1] if k >= 4 else arr
     return np.rot90(out, -(k % 4), axes=(0, 1))
@@ -60,11 +70,14 @@ class TileDataset(Dataset):
 
     labels: dict ID -> WKT (None for test-time datasets, in which case `mask` is omitted).
     augment: D6 augmentations (random dihedral transform applied to image and mask, colour jitter).
+    orientation_classes: E09, also yield `orient` (H, W) int64 road orientation classes (0 = off),
+    computed from the transformed polyline so that augmentation keeps directions right.
     """
 
     def __init__(self, data_dir: str, ids: list[str], mpps: dict[str, float],
                  labels: dict[str, str] | None = None, augment: bool = False,
-                 band_width: float = BAND_WIDTH_PX, seed: int = 0, cache_masks: bool = True):
+                 band_width: float = BAND_WIDTH_PX, seed: int = 0, cache_masks: bool = True,
+                 orientation_classes: int = 0):
         self.data_dir = data_dir
         self.ids = list(ids)
         self.mpps = mpps
@@ -74,6 +87,7 @@ class TileDataset(Dataset):
         self.seed = seed
         self._masks: dict[str, np.ndarray] = {}
         self.cache_masks = cache_masks
+        self.orientation_classes = orientation_classes
 
     def __len__(self) -> int:
         return len(self.ids)
@@ -90,6 +104,7 @@ class TileDataset(Dataset):
         tile_id = self.ids[i]
         image = load_image(self.data_dir, tile_id)
         mask = self.mask(tile_id) if self.labels is not None else None
+        k = 0
         if self.augment:
             # Seeded from torch so that DataLoader workers (seeded by torch) stay reproducible.
             rng = np.random.default_rng(int(torch.randint(0, 2**31 - 1, (1,)).item()))
@@ -102,6 +117,10 @@ class TileDataset(Dataset):
                "id": tile_id, "mpp": float(self.mpps[tile_id])}
         if mask is not None:
             out["mask"] = torch.from_numpy(np.ascontiguousarray(mask, dtype=np.float32)[None])
+            if self.orientation_classes:
+                geom = dihedral_geometry(parse_wkt(self.labels[tile_id]), k)
+                out["orient"] = torch.from_numpy(orientation_map(geom, self.band_width, TILE_SIZE,
+                                                                 self.orientation_classes))
         return out
 
 

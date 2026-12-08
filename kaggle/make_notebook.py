@@ -22,7 +22,7 @@ DATASETS = [f"{OWNER}/road-extrension-data-train",  # sic: the typo is in the re
             f"{OWNER}/road-extension-data-test", SRC_DATASET]
 _BASE = {"SELECT_BY": "f1", "USE_TTA": False, "ENCODER": "resnet34", "ENCODER_LR_MULT": 1.0,
          "LR": 3e-4, "SAVE_PROBS": True, "CLOSE_GAPS_M": 0.0, "PRUNE_SPURS_M": 0.0, "MAX_HOURS": 0.0,
-         "VIT_INPUT": 448, "EVAL_EVERY": 1, "NO_TOPOLOGY": False}
+         "VIT_INPUT": 448, "EVAL_EVERY": 1, "NO_TOPOLOGY": False, "ORIENT_WEIGHT": 0.0}
 MODES = {
     "smoke": {**_BASE, "EPOCHS": 2},
     "full": {**_BASE, "EPOCHS": 30},
@@ -33,6 +33,10 @@ MODES = {
                "EVAL_EVERY": 2, "NO_TOPOLOGY": True},
     "convnext": {**_BASE, "EPOCHS": 30, "ENCODER": "convnext_small", "MAX_HOURS": 2.5,
                  "EVAL_EVERY": 2, "NO_TOPOLOGY": True},
+    # E09 (Pablo, 7 Dec): ResNet-34 fold 0 as E04, new validation (5 thresholds, F1 only, every 2 epochs),
+    # plus a road-orientation head (36 classes, cross-entropy on road pixels, weight 0.5). Own kernel.
+    "orient": {**_BASE, "EPOCHS": 30, "MAX_HOURS": 2.0, "EVAL_EVERY": 2, "NO_TOPOLOGY": True,
+               "ORIENT_WEIGHT": 0.5},
 }
 
 CELLS = [
@@ -57,6 +61,7 @@ PRUNE_SPURS_M = {PRUNE_SPURS_M}
 MAX_HOURS = {MAX_HOURS}  # stop at the guard epoch (4) if the projected run is longer (0 = off)
 EVAL_EVERY = {EVAL_EVERY}  # validate every N epochs and at the last one
 NO_TOPOLOGY = {NO_TOPOLOGY}  # True: F1 only during training; approximate APLS/TOPO offline
+ORIENT_WEIGHT = {ORIENT_WEIGHT}  # E09: weight of the road-orientation head loss (0 = off); masks only at inference
 FOLD = 0
 BATCH_SIZE = 16
 LR = {LR}
@@ -155,7 +160,7 @@ run([sys.executable, "-m", "roadseg.train", "--data-dir", DATA_DIR, "--train-csv
      "--lr", str(LR), "--workers", str(WORKERS), "--seed", str(SEED), "--select-by", SELECT_BY, "--out", OUT,
      "--limit-train", str(LIMIT_TRAIN), "--limit-val", str(LIMIT_VAL),
      "--encoder", ENCODER, "--encoder-lr-mult", str(ENCODER_LR_MULT), "--max-hours", str(MAX_HOURS),
-     "--vit-input", str(VIT_INPUT), "--eval-every", str(EVAL_EVERY)]
+     "--vit-input", str(VIT_INPUT), "--eval-every", str(EVAL_EVERY), "--orientation-weight", str(ORIENT_WEIGHT)]
     + (["--no-topology-report"] if NO_TOPOLOGY else [])
     + (["--save-val-probs", "/kaggle/working/val_probs.npz"] if SAVE_PROBS else []))
 """),
@@ -196,6 +201,11 @@ display(sub.head())
 TRAIN_KERNEL = f"{OWNER}/hotosm-roadseg-train"
 PROBS_KERNEL = f"{OWNER}/hotosm-roadseg-probs"
 TIMING_KERNEL = f"{OWNER}/hotosm-roadseg-timing"
+# DINOv3 ViT-L/16 timing (Pablo, 7 Dec): architecture only, no weights (D7), own kernel.
+TIMING_DINOV3_KERNEL = f"{OWNER}/hotosm-roadseg-timing-dinov3"
+TIMING_CONFIGS = {"timing": "resnet34_256,dinov2_448,dinov2_336,convnext_small_256",
+                  "timing_dinov3": "dinov3_vitl16_256,dinov3_vitl16_448"}
+ORIENT_KERNEL = f"{OWNER}/hotosm-roadseg-orient"
 TIMING_CELLS = [
     ("markdown", """# HOTOSM road segmentation: timing benchmark (no real training)
 
@@ -203,7 +213,7 @@ TIMING_CELLS = [
 the CPU cost of one validation on E04's saved probabilities (kernel `{probs_kernel}` attached), then
 how many epochs fit in the GPU budget. Code: dataset `{src}`."""),
     ("code", """MODE = "{mode}"
-CONFIGS = "resnet34_256,dinov2_448,dinov2_336,convnext_small_256"
+CONFIGS = "{configs}"
 ITERS = 100
 WARMUP = 10
 BATCH_SIZE = 16
@@ -224,6 +234,12 @@ print(f"pre-read {len(paths)} images, {nbytes / 2**30:.2f} GiB in {time.time() -
 
 val_probs = glob.glob(f"{INPUT}/**/val_probs.npz", recursive=True)
 assert len(val_probs) == 1, val_probs
+if "dinov3" in CONFIGS:  # architecture code only (no weights): needs timm >= 1.0.20
+    import timm
+    if "vit_large_patch16_dinov3" not in timm.list_models("*dinov3*"):
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "timm>=1.0.20"], check=True)
+    print("timm (benchmark subprocess):", subprocess.run([sys.executable, "-c", "import timm; print(timm.__version__)"],
+                                                         capture_output=True, text=True).stdout.strip())
 env = {**os.environ, "PYTHONPATH": CODE_DIR}
 cmd = [sys.executable, "-m", "roadseg.bench", "--data-dir", DATA_DIR, "--train-csv", f"{DATA_DIR}/Train.csv",
        "--mosaic-csv", MOSAIC_CSV, "--val-probs", val_probs[0], "--configs", CONFIGS, "--iters", str(ITERS),
@@ -424,8 +440,9 @@ for d in done:
 def build(mode: str) -> dict:
     if mode == "probs":
         params, cell_list = {"mode": mode, "src": SRC_DATASET, "train_kernel": TRAIN_KERNEL}, PROBS_CELLS
-    elif mode == "timing":
-        params, cell_list = {"mode": mode, "src": SRC_DATASET, "probs_kernel": PROBS_KERNEL}, TIMING_CELLS
+    elif mode in TIMING_CONFIGS:
+        params = {"mode": mode, "src": SRC_DATASET, "probs_kernel": PROBS_KERNEL, "configs": TIMING_CONFIGS[mode]}
+        cell_list = TIMING_CELLS
     elif mode in FOLDS_MODES:
         params, cell_list = {**FOLDS_MODES[mode], "mode": mode, "src": SRC_DATASET}, FOLDS_CELLS
     else:
@@ -445,7 +462,7 @@ def build(mode: str) -> dict:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=sorted(MODES) + ["probs", "timing"] + sorted(FOLDS_MODES), default="smoke",
+    ap.add_argument("--mode", choices=sorted(MODES) + ["probs", "timing", "timing_dinov3"] + sorted(FOLDS_MODES), default="smoke",
                     help="probs: no training, probabilities from the train kernel's best.pt")
     a = ap.parse_args()
     probs = a.mode == "probs"
@@ -453,6 +470,11 @@ def main():
         out, code_file, kernel = os.path.join(HERE, "notebook_probs"), "hotosm_probs.ipynb", PROBS_KERNEL
     elif a.mode == "timing":
         out, code_file, kernel = os.path.join(HERE, "notebook_timing"), "hotosm_timing.ipynb", TIMING_KERNEL
+    elif a.mode == "timing_dinov3":
+        out, code_file, kernel = (os.path.join(HERE, "notebook_timing_dinov3"), "hotosm_timing.ipynb",
+                                  TIMING_DINOV3_KERNEL)
+    elif a.mode == "orient":
+        out, code_file, kernel = os.path.join(HERE, "notebook_orient"), "hotosm_train.ipynb", ORIENT_KERNEL
     elif a.mode == "convnext":
         out, code_file, kernel = os.path.join(HERE, "notebook_convnext"), "hotosm_train.ipynb", CONVNEXT_KERNEL
     elif a.mode in FOLDS_MODES:
@@ -468,7 +490,7 @@ def main():
             "code_file": code_file, "language": "python", "kernel_type": "notebook",
             "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": True,
             "dataset_sources": DATASETS, "competition_sources": [],
-            "kernel_sources": [TRAIN_KERNEL] if probs else [PROBS_KERNEL] if a.mode == "timing" else []}
+            "kernel_sources": [TRAIN_KERNEL] if probs else [PROBS_KERNEL] if a.mode in TIMING_CONFIGS else []}
     with open(os.path.join(out, "kernel-metadata.json"), "w") as f:
         json.dump(meta, f, indent=1)
     print(f"wrote {out}/{code_file} ({a.mode}) and kernel-metadata.json")

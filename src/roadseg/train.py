@@ -17,11 +17,13 @@ import time
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
 from .config import SEED
 from .cv import load_folds, split
 from .dataset import TileDataset, city_sampler
+from .geometry import ORIENT_IGNORE
 from .model import ENCODERS, BceDiceLoss, build_model
 from .predict import SELECT_KEYS, load_truths, predict_probs, save_probs, search_threshold, truths_for
 
@@ -71,9 +73,19 @@ def _worker_init(worker_id: int) -> None:
     random.seed(s)
 
 
+def orientation_loss(logits: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+    """E09: cross-entropy on road pixels only (target ORIENT_IGNORE elsewhere); 0 if a batch has no road."""
+    if not bool((target != ORIENT_IGNORE).any()):
+        return logits.sum() * 0.0  # keeps the graph (and AMP scaler) happy without a NaN mean
+    return F.cross_entropy(logits.float(), target, ignore_index=ORIENT_IGNORE)
+
+
 def train_one_epoch(model, loader, optimizer, loss_fn, device, scaler=None, scheduler=None,
-                    log_every: int = 0, epoch: int = 0) -> float:
-    """One pass over `loader`; with log_every > 0, print loss and seconds per iteration every N batches."""
+                    log_every: int = 0, epoch: int = 0, orientation_weight: float = 0.0) -> float:
+    """One pass over `loader`; with log_every > 0, print loss and seconds per iteration every N batches.
+
+    orientation_weight > 0 (E09): total loss = mask loss + weight x orientation cross-entropy.
+    """
     model.train()
     total, n = 0.0, 0
     t_start = t_win = time.time()
@@ -83,7 +95,12 @@ def train_one_epoch(model, loader, optimizer, loss_fn, device, scaler=None, sche
         y = batch["mask"].to(device, non_blocking=True)
         optimizer.zero_grad(set_to_none=True)
         with torch.autocast(device_type="cuda", enabled=scaler is not None):
-            loss = loss_fn(model(x), y)
+            if orientation_weight:
+                mask_logits, orient_logits = model(x, with_orientation=True)
+                orient = batch["orient"].to(device, non_blocking=True)
+                loss = loss_fn(mask_logits, y) + orientation_weight * orientation_loss(orient_logits, orient)
+            else:
+                loss = loss_fn(model(x), y)
         if scaler is not None:
             scaler.scale(loss).backward()
             scaler.step(optimizer)
@@ -158,6 +175,10 @@ def main(argv=None):
                     help="at the guard epoch, stop if the projected run time exceeds this many hours (0 = off)")
     ap.add_argument("--guard-epoch", type=int, default=4,
                     help="project at the first validated epoch >= this (early epochs are atypically slow)")
+    ap.add_argument("--orientation-weight", type=float, default=0.0,
+                    help="E09: weight of the road-orientation cross-entropy (second decoder head); 0 = off")
+    ap.add_argument("--orientation-classes", type=int, default=36,
+                    help="E09: orientation bins over 0-180 degrees (36 -> 5 degrees)")
     ap.add_argument("--seed", type=int, default=SEED)
     ap.add_argument("--out", default="run")
     a = ap.parse_args(argv)
@@ -176,7 +197,8 @@ def main(argv=None):
     print(f"device {device} | fold {a.fold}: {len(train_ids)} train, {len(val_ids)} val tiles | "
           f"select by {key}", flush=True)
 
-    train_ds = TileDataset(a.data_dir, train_ids, mpps, labels, augment=True)
+    n_orient = a.orientation_classes if a.orientation_weight else 0
+    train_ds = TileDataset(a.data_dir, train_ids, mpps, labels, augment=True, orientation_classes=n_orient)
     val_ds = TileDataset(a.data_dir, val_ids, mpps, labels, augment=False)
     g = torch.Generator().manual_seed(a.seed)
     train_loader = DataLoader(train_ds, batch_size=a.batch_size,
@@ -186,7 +208,7 @@ def main(argv=None):
     val_loader = DataLoader(val_ds, batch_size=a.batch_size * 2, shuffle=False, num_workers=a.workers)
 
     model = build_model(pretrained=True, weights_path=a.weights_path, encoder=a.encoder,
-                        vit_input=a.vit_input).to(device)
+                        vit_input=a.vit_input, orientation_classes=n_orient).to(device)
     if a.encoder_lr_mult == 1.0:
         groups, max_lr = [{"params": list(model.parameters())}], a.lr
     else:
@@ -207,7 +229,7 @@ def main(argv=None):
     for epoch in range(1, a.epochs + 1):
         t0 = time.time()
         loss = train_one_epoch(model, train_loader, optimizer, loss_fn, device, scaler, scheduler,
-                               log_every=a.log_every, epoch=epoch)
+                               log_every=a.log_every, epoch=epoch, orientation_weight=a.orientation_weight)
         rec = {"epoch": epoch, "train_loss": loss, "seconds": None, "train_seconds": time.time() - t0,
                "val_seconds": 0.0}
         if epoch in eval_epochs:
@@ -221,7 +243,7 @@ def main(argv=None):
             if best is None or top[key] > best[key]:
                 best = {**top, "epoch": epoch}
                 torch.save({"model": model.state_dict(), "threshold": top["threshold"], "encoder": a.encoder,
-                            "vit_input": a.vit_input,
+                            "vit_input": a.vit_input, "orientation_classes": n_orient,
                             "select_by": a.select_by, "epoch": epoch, "fold": a.fold, "seed": a.seed},
                            os.path.join(a.out, "best.pt"))
         rec["seconds"] = time.time() - t0
@@ -249,7 +271,8 @@ def main(argv=None):
                 raise SystemExit(f"STOPPED: projected {pr['hours']:.2f} h > --max-hours {a.max_hours:.2f}. "
                                  f"Reduce epochs or input size and relaunch.")
     torch.save({"model": model.state_dict(), "threshold": best["threshold"] if best else 0.5,
-                "encoder": a.encoder, "vit_input": a.vit_input, "select_by": a.select_by, "epoch": a.epochs, "fold": a.fold, "seed": a.seed}, os.path.join(a.out, "last.pt"))
+                "encoder": a.encoder, "vit_input": a.vit_input, "orientation_classes": n_orient,
+                "select_by": a.select_by, "epoch": a.epochs, "fold": a.fold, "seed": a.seed}, os.path.join(a.out, "last.pt"))
     print("best", json.dumps(best))
     if a.save_val_probs and best is not None:
         ckpt = torch.load(os.path.join(a.out, "best.pt"), map_location=device, weights_only=True)

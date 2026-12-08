@@ -188,7 +188,8 @@ def main(argv=None):
     device = "cuda" if torch.cuda.is_available() else "cpu"
     ckpt = torch.load(a.checkpoint, map_location="cpu", weights_only=True)
     model = build_model(pretrained=False, encoder=ckpt.get("encoder", "resnet34"),
-                        vit_input=ckpt.get("vit_input", 448))
+                        vit_input=ckpt.get("vit_input", 448),
+                        orientation_classes=ckpt.get("orientation_classes", 0))
     model.load_state_dict(ckpt["model"])
     model.to(device)
     threshold = a.threshold if a.threshold is not None else ckpt["threshold"]

@@ -68,6 +68,43 @@ def distance_map(geom, size: int = TILE_SIZE, max_dist: float = np.inf) -> np.nd
     return dist
 
 
+ORIENT_IGNORE = -100  # orientation target outside the band (torch cross_entropy ignore_index)
+
+
+def orientation_map(geom, width: float = 5.0, size: int = TILE_SIZE, n_classes: int = 36) -> np.ndarray:
+    """int64 (size, size) orientation class of the nearest centreline segment, inside the band only.
+
+    E09 (Batra et al., CVPR 2019): the direction of each segment, undirected (a road has no sense of
+    travel), so angles are taken modulo 180 degrees and split into `n_classes` bins (36 -> 5 degrees).
+    Angle measured in image coordinates (x right, y down): class 0 = horizontal, n/2 = vertical.
+    Pixels outside the band (same rule as band_mask) are ORIENT_IGNORE.
+    """
+    half = width / 2.0
+    dist = np.full((size, size), np.inf)
+    cls = np.full((size, size), ORIENT_IGNORE, dtype=np.int64)
+    centres = np.arange(size) + 0.5
+    for (x0, y0), (x1, y1) in segments(geom):
+        pad = half + 1.0
+        c0 = max(int(np.floor(min(x0, x1) - pad)), 0)
+        c1 = min(int(np.ceil(max(x0, x1) + pad)), size)
+        r0 = max(int(np.floor(min(y0, y1) - pad)), 0)
+        r1 = min(int(np.ceil(max(y0, y1) + pad)), size)
+        if c0 >= c1 or r0 >= r1:
+            continue
+        px = centres[c0:c1][None, :]
+        py = centres[r0:r1][:, None]
+        dx, dy = x1 - x0, y1 - y0
+        t = np.clip(((px - x0) * dx + (py - y0) * dy) / (dx * dx + dy * dy), 0.0, 1.0)
+        d = np.hypot(px - (x0 + t * dx), py - (y0 + t * dy))
+        angle = np.degrees(np.arctan2(dy, dx)) % 180.0
+        k = int(angle // (180.0 / n_classes)) % n_classes
+        win_d, win_c = dist[r0:r1, c0:c1], cls[r0:r1, c0:c1]
+        closer = (d < win_d) & (d <= half)
+        win_d[closer] = d[closer]
+        win_c[closer] = k
+    return cls
+
+
 def band_mask(geom, width: float = 5.0, size: int = TILE_SIZE) -> np.ndarray:
     """Binary uint8 mask of pixels whose centre lies within width/2 of a centreline.
 

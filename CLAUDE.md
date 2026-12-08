@@ -115,6 +115,20 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   Kaggle partition before training.
 - **E08** = E04 + E07 ensemble (mean of test probabilities, `outputs/e08/test_probs.npz`): submissions
   `outputs/e08_t025/` (thr 0.25, best combined~ offline) and `outputs/e08_t005/` (thr 0.05), 7 Dec, not uploaded.
+- **E06 adopted** (7 Dec): v5 (code 4e03423, 30 epochs, best epoch 22, val F1 mix 0.4896), offline combined~
+  **0.5025** at thr 0.03 (≥ 0.4928). Fold 0 ensembles: E04+E06 0.5035, E06+E07 **0.5101**, E04+E06+E07 0.5090
+  (E04+E07 0.5002): E06 adds to the ensemble.
+- **Submission rule (Pablo, 7 Dec): threshold 0.05** (low thresholds beat the local optimum twice on public).
+  Ensemble submissions, not uploaded: `outputs/sub_a_rc5f_t005/` (ResNet 5 folds + ConvNeXt 5 folds) and
+  `outputs/sub_b_rc5f_e06_t005/` (+ E06), test = mean of each encoder's fold models, then equal-weight mean.
+- **Training validation (7 Dec)**: thresholds 0.05/0.10/0.20/0.30/0.50, F1 only; guard at epoch 4 with the median
+  training time and the last validation (`project_run`). Full grid from 0.01 only in `tune_offline.py`.
+- **E09** (criterion fixed 7 Dec BEFORE running): multitask road orientation (Batra et al., CVPR 2019), 36 classes
+  of 5 degrees over 0-180 (undirected) inside the 5 px band, second head on the same decoder, cross-entropy on road
+  pixels only, weight 0.5; masks only at inference. ResNet-34 fold 0 as E04 with the new validation, kernel
+  `hotosm-roadseg-orient` (`--mode orient`). Adopted if offline combined~ fold 0 ≥ 0.4928; also check APLS~.
+- **DINOv3 timing only** (Pablo, 7 Dec): `vit_large_patch16_dinov3` architecture WITHOUT weights (`roadseg.bench`,
+  kernel `hotosm-roadseg-timing-dinov3`); never download DINOv3 weights (D7 unchanged).
 - **Folds 1-4** (approved 7 Dec): kernels `hotosm-roadseg-folds-resnet34` (budget 5 h) and
   `hotosm-roadseg-folds-convnext` (8 h), `make_notebook.py --mode folds_resnet34|folds_convnext`; E07 settings;
   outputs `/kaggle/working/fold<k>/` (val_probs, test_probs, run/best.pt).
@@ -136,7 +150,7 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
 - `scripts/tune_offline.py` (4 Dec): threshold × gap × spur grid on saved fold-0 validation
   probabilities (`val_probs.npz`, float16), reports F1 / APLS~ / TOPO~ / combined~ per city and test mix.
 - `kaggle/`: `upload_src.sh` (private code dataset; accepts `~/.kaggle/access_token`, CLI 2.2.5 in
-  `.venv` needs `six`), `make_notebook.py --mode smoke|full|dinov2|convnext|probs|timing|folds_resnet34|folds_convnext`.
+  `.venv` needs `six`), `make_notebook.py --mode smoke|full|dinov2|convnext|orient|probs|timing|timing_dinov3|folds_resnet34|folds_convnext|folds_dinov2`.
 - `src/roadseg/bench.py` (6 Dec): timing benchmark; `scripts/submission_from_probs.py`: CPU submission
   from saved test probabilities; `scripts/ensemble_probs.py` (7 Dec): mean of several models' saved probabilities.
 

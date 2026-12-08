@@ -62,3 +62,23 @@ def test_project_arithmetic():
     assert p["val_epoch_s"] == pytest.approx(10.0 + 100.0)
     final = (1000 + TEST_TILES) * 0.01
     assert p["max_epochs_eval_every_1"] == int((3600 - SETUP_SECONDS - final) // 210)
+
+
+def test_dinov3_bench_model_is_never_pretrained(monkeypatch):
+    """DINOv3 is timed by architecture only: timm must be asked for pretrained=False, nothing downloaded."""
+    import timm
+    import torch
+    from roadseg import bench
+    calls = []
+    real = timm.create_model
+
+    def spy(name, *args, **kw):
+        calls.append((name, kw.get("pretrained")))
+        return real(name, *args, **kw)
+
+    monkeypatch.setattr(timm, "create_model", spy)
+    model = bench.bench_model(bench.CONFIGS["dinov3_vitl16_256"]).eval()
+    assert calls == [(bench.DINOV3_ARCH, False)]
+    assert "." not in bench.DINOV3_ARCH  # an architecture name, not a pretrained tag
+    with torch.no_grad():
+        assert model(torch.zeros(1, 3, 256, 256)).shape == (1, 1, 256, 256)

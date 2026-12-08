@@ -67,17 +67,20 @@ class DinoV2Seg(torch.nn.Module):
     full-resolution image supplies the fine detail through U-Net style skips.
     """
 
-    def __init__(self, pretrained: bool = True, weights_path: str | None = None, input_size: int = DINOV2_INPUT):
+    def __init__(self, pretrained: bool = True, weights_path: str | None = None, input_size: int = DINOV2_INPUT,
+                 timm_name: str = DINOV2_TIMM_NAME, layers: tuple = DINOV2_LAYERS, patch: int = 14):
+        """timm_name / layers / patch are only changed by roadseg.bench (timing, never pretrained)."""
         super().__init__()
         import timm
-        if input_size % 14:
-            raise ValueError(f"ViT input size must be a multiple of the 14 px patch, got {input_size}")
+        if input_size % patch:
+            raise ValueError(f"ViT input size must be a multiple of the {patch} px patch, got {input_size}")
         self.input_size = input_size
+        self.layers = list(layers)
         overlay = {"file": weights_path} if weights_path else None
-        self.encoder = timm.create_model(DINOV2_TIMM_NAME, pretrained=pretrained, img_size=input_size,
+        self.encoder = timm.create_model(timm_name, pretrained=pretrained, img_size=input_size,
                                          num_classes=0, pretrained_cfg_overlay=overlay)
         dim = self.encoder.embed_dim
-        self.fuse = torch.nn.Sequential(torch.nn.Conv2d(dim * len(DINOV2_LAYERS), 256, 1, bias=False),
+        self.fuse = torch.nn.Sequential(torch.nn.Conv2d(dim * len(self.layers), 256, 1, bias=False),
                                         torch.nn.BatchNorm2d(256), torch.nn.ReLU(inplace=True))
         self.stem1 = _conv_block(3, 32)  # 1/1
         self.stem2 = torch.nn.Sequential(torch.nn.MaxPool2d(2), _conv_block(32, 64))  # 1/2
@@ -94,9 +97,9 @@ class DinoV2Seg(torch.nn.Module):
         s2 = self.stem2(s1)
         s4 = self.stem4(s2)
         xv = F.interpolate(x, size=(self.input_size, self.input_size), mode="bilinear", align_corners=False)
-        feats = self.encoder.forward_intermediates(xv, indices=list(DINOV2_LAYERS), output_fmt="NCHW",
+        feats = self.encoder.forward_intermediates(xv, indices=self.layers, output_fmt="NCHW",
                                                    intermediates_only=True)
-        f = self.fuse(torch.cat(feats, dim=1))  # (B, 256, n, n), n = input_size / 14 (32 at 448, 24 at 336)
+        f = self.fuse(torch.cat(feats, dim=1))  # (B, 256, n, n), n = input_size / patch (32 at 448 for 14 px)
         f = F.interpolate(f, size=s4.shape[-2:], mode="bilinear", align_corners=False)
         f = self.dec4(torch.cat([f, s4], 1))
         f = F.interpolate(f, size=s2.shape[-2:], mode="bilinear", align_corners=False)
@@ -105,9 +108,45 @@ class DinoV2Seg(torch.nn.Module):
         return self.head(self.dec1(torch.cat([f, s1], 1)))
 
 
+class OrientationUnet(torch.nn.Module):
+    """E09: an smp U-Net with a second head on the same decoder output for road orientation classes.
+
+    model(x) returns the mask logits only (inference unchanged); model(x, with_orientation=True)
+    returns (mask logits (B, 1, H, W), orientation logits (B, n_classes, H, W)).
+    """
+
+    def __init__(self, unet: torch.nn.Module, n_classes: int):
+        super().__init__()
+        self.unet = unet
+        channels = unet.segmentation_head[0].in_channels
+        self.orientation_head = torch.nn.Conv2d(channels, n_classes, kernel_size=3, padding=1)
+
+    @property
+    def encoder(self) -> torch.nn.Module:
+        return self.unet.encoder
+
+    def forward(self, x: torch.Tensor, with_orientation: bool = False):
+        decoded = self.unet.decoder(self.unet.encoder(x))
+        mask = self.unet.segmentation_head(decoded)
+        return (mask, self.orientation_head(decoded)) if with_orientation else mask
+
+
 def build_model(pretrained: bool = True, weights_path: str | None = None,
-                encoder: str = "resnet34", vit_input: int = DINOV2_INPUT) -> torch.nn.Module:
-    """Single-channel logits (B, 1, H, W) for the road band. `model.encoder` is the pretrained part."""
+                encoder: str = "resnet34", vit_input: int = DINOV2_INPUT,
+                orientation_classes: int = 0) -> torch.nn.Module:
+    """Single-channel logits (B, 1, H, W) for the road band. `model.encoder` is the pretrained part.
+
+    orientation_classes > 0 (E09, U-Net encoders only): wrap in OrientationUnet (second decoder head).
+    """
+    model = _build_base(pretrained, weights_path, encoder, vit_input)
+    if orientation_classes:
+        if encoder == "dinov2_vits14":
+            raise ValueError("orientation head is implemented for the U-Net encoders only")
+        model = OrientationUnet(model, orientation_classes)
+    return model
+
+
+def _build_base(pretrained, weights_path, encoder, vit_input) -> torch.nn.Module:
     if encoder == "resnet34":
         model = smp.Unet(encoder_name="resnet34", encoder_weights=None, in_channels=3, classes=1)
         if pretrained:
