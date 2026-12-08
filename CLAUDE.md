@@ -145,6 +145,11 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
 - Clean leaderboard reference: ~0.63 top, ~0.57 top 50, ~0.54 top half (24 Nov). Public LB now has
   1.0/0.99 scores that are almost certainly leaks: ignore them.
 
+## Working rules for background jobs
+- **Waiting for a local job: wait by PID** (save `$!`, then `wait $pid` or `while kill -0 $pid; do sleep 20; done`).
+  Never `pgrep -f` with a pattern that also appears in the waiting command line: it matches itself and waits
+  forever (happened twice, 7-8 Dec, delaying the OOF grid and the weight search).
+
 ## Existing code
 - `scripts/`: `eda_csv.py`, `adjacency.py` (builds `train_mosaic.csv`), `e01_round_trip.py`
   (contains the starter's vectoriser, a pixel and a length buffered-F1, and the shift estimator),

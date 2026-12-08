@@ -29,8 +29,12 @@ def average(paths: list[str]):
         index = {t: i for i, t in enumerate(other_ids)}
         if set(index) != set(ids):
             raise SystemExit(f"{path} does not hold the same tile IDs as {paths[0]}")
-        acc += probs[[index[t] for t in ids]].astype(np.float32)
-    return ids, mpps, acc / len(paths)
+        order = np.array([index[t] for t in ids])
+        for start in range(0, len(ids), 256):  # in blocks: no full-size float32 temporary copy
+            acc[start:start + 256] += probs[order[start:start + 256]].astype(np.float32)
+        del probs
+    acc /= len(paths)
+    return ids, mpps, acc
 
 
 def main(argv=None):
