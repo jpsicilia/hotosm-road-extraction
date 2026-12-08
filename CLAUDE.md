@@ -163,6 +163,11 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   31,838, Vegas 27,753; empty 15 / 29 / 15 %), 2,473 source files (23.35 GiB) in provenance.csv. Control overlays in
   `outputs/spacenet/overlays_typical/` (typical tiles) and `outputs/spacenet/spacenet/overlays/` (longest roads).
 - GPU quota 8 Dec 07:43 (API): 73,313 s used (20.4 h of 30 h).
+- **E10 result** (8 Dec, v1 code d724795, 30 epochs, ~1.93 h GPU, train 190 s/epoch, val ~50 s): best epoch 24, val F1
+  mix 0.4919. Offline combined~ **0.5015** at thr 0.04 (E06 0.5025; < 0.5125). Fold-0 trio E04+E07+E10 **0.5105** at
+  thr 0.25 vs E04+E07+E06 0.5090 (+0.0015; at thr 0.05: 0.5064 vs 0.5067): **not adopted** (both branches of the rule
+  fail). Per city at best: F1 Freetown 0.485 (E06 0.483), Nairobi 0.536 (0.562), Stellenbosch 0.580 (0.548).
+  Outputs `outputs/e10/`, `outputs/ens_e04_e07_e10/`. GPU quota after E10 (API, 14:58): 85,437 s used (23.7 h of 30 h).
 - **Submission rule (Pablo, 7 Dec): threshold 0.05** (low thresholds beat the local optimum twice on public).
   Ensemble submissions, not uploaded: `outputs/sub_a_rc5f_t005/` (ResNet 5 folds + ConvNeXt 5 folds) and
   `outputs/sub_b_rc5f_e06_t005/` (+ E06), test = mean of each encoder's fold models, then equal-weight mean.
