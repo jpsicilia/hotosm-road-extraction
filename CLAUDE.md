@@ -136,6 +136,15 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   encoder/fold/epoch and against its saved val probabilities. **Rule: adopted if OOF combined~ of the equal-weight
   trio at thr 0.05 reaches >= 0.5045** (no-TTA 0.5015); also report C+D and each encoder. Do not rerun any
   training kernel while TTA runs.
+- **E10** (criterion fixed 8 Dec BEFORE running): external data SpaceNet 3 Roads (CC BY-SA 4.0, allowed explicitly on
+  the competition Data tab). Tiles 256x256 at our scale, lines -> 5 px bands with our code, tiles without valid
+  image dropped (prepared in a CPU kernel). DINOv2 fold 0 with E06 v5 settings, ~30 % SpaceNet tiles in every
+  batch, same total iterations as E06; validation on our fold-0 tiles only. **Adopted if fold-0 combined~
+  >= 0.5125** (E06 + 0.010) **or if replacing E06 by E10 in the fold-0 trio raises it by >= 0.003.** No GPU until
+  Pablo approves; never compete with TTA for slots. SROADEX rejected (0.5 m, Spain).
+  Source (8 Dec): public bucket `s3://spacenet-dataset/spacenet/SN3_roads/train/AOI_*/` (anonymous HTTPS works);
+  PS-RGB = 1300x1300 GeoTIFF uint16 (11-bit DN, uncompressed, EPSG:4326, 2.7e-6 deg/px), labels LineString
+  GeoJSON (CRS84) and `*_road_labels.csv` with pixel WKT. Third-party Kaggle copies exist (not used: fidelity unknown).
 - GPU quota 8 Dec 07:43 (API): 73,313 s used (20.4 h of 30 h).
 - **Submission rule (Pablo, 7 Dec): threshold 0.05** (low thresholds beat the local optimum twice on public).
   Ensemble submissions, not uploaded: `outputs/sub_a_rc5f_t005/` (ResNet 5 folds + ConvNeXt 5 folds) and
