@@ -150,6 +150,14 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   kernel `hotosm-roadseg-spacenet` (`--mode spacenet_prep`; S3 keys, sizes and ETags in `provenance.csv`); 3 control
   overlays (one per city) shown to Pablo before training. Training: `--mode e10`, kernel `hotosm-roadseg-e10`,
   `--extra-per-batch 5` (5 of 16 = 31 %), 361 batches per epoch as E06.
+- **TTA result** (8 Dec; tta-rc 0.60 h, tta-dinov2-b 0.81 h; v1 tta-dinov2 cancelled in the queue): all 15
+  checkpoints passed (encoder/fold/epoch, saved val probs reproduced with diff 0.0). OOF combined~ at thr 0.05,
+  no TTA -> TTA: ResNet 0.4775 -> 0.4890, ConvNeXt 0.4723 -> 0.4945, DINOv2 0.4896 -> 0.5026, C+D 0.5030 -> 0.5039,
+  **R+C+D 0.5015 -> 0.5046: meets the rule (>= 0.5045) by 0.0001, TTA adopted.** With TTA the optimum moves up:
+  trio 0.5153 at thr 0.15 (0.5124 at 0.10), C+D 0.5133 at 0.15. Outputs `outputs/tta/`, `outputs/oof/*_tta*`.
+- SpaceNet tiles (8 Dec, kernel `hotosm-roadseg-spacenet` v1, 20.5 min CPU): 65,489 tiles (Khartoum 5,898, Shanghai
+  31,838, Vegas 27,753; empty 15 / 29 / 15 %), 2,473 source files (23.35 GiB) in provenance.csv. Control overlays in
+  `outputs/spacenet/overlays_typical/` (typical tiles) and `outputs/spacenet/spacenet/overlays/` (longest roads).
 - GPU quota 8 Dec 07:43 (API): 73,313 s used (20.4 h of 30 h).
 - **Submission rule (Pablo, 7 Dec): threshold 0.05** (low thresholds beat the local optimum twice on public).
   Ensemble submissions, not uploaded: `outputs/sub_a_rc5f_t005/` (ResNet 5 folds + ConvNeXt 5 folds) and
