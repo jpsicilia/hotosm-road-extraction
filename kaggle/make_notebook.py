@@ -6,6 +6,7 @@
     python kaggle/make_notebook.py --mode dinov2  # DINOv2 ViT-S/14 encoder: only after the forum declaration (D7)
     python kaggle/make_notebook.py --mode folds_resnet34   # folds 1-4 one after another, own kernel
     python kaggle/make_notebook.py --mode folds_convnext
+    python kaggle/make_notebook.py --mode folds_dinov2
 
 Writes kaggle/notebook/hotosm_train.ipynb and kaggle/notebook/kernel-metadata.json.
 Push with:  kaggle kernels push -p kaggle/notebook
@@ -320,8 +321,10 @@ for f in ("val_probs.npz", "test_probs.npz"):
 # Guard: before each fold, the time left in BUDGET_HOURS is shared among the folds still to run and passed
 # as --max-hours, so after fold 1's epoch 4 the run stops if 4 x its projection exceeds the budget.
 FOLDS_MODES = {
-    "folds_resnet34": {"ENCODER": "resnet34", "BUDGET_HOURS": 5.0},
-    "folds_convnext": {"ENCODER": "convnext_small", "BUDGET_HOURS": 8.0},
+    "folds_resnet34": {"ENCODER": "resnet34", "BUDGET_HOURS": 5.0, "ENCODER_LR_MULT": 1.0},
+    "folds_convnext": {"ENCODER": "convnext_small", "BUDGET_HOURS": 8.0, "ENCODER_LR_MULT": 1.0},
+    # DINOv2 folds (Pablo, 7 Dec, after E06 was adopted): E06 v5 settings, 448 px, encoder lr x 0.1.
+    "folds_dinov2": {"ENCODER": "dinov2_vits14", "BUDGET_HOURS": 9.0, "ENCODER_LR_MULT": 0.1},
 }
 FOLDS_KERNELS = {m: f"{OWNER}/hotosm-roadseg-{m.replace('_', '-')}" for m in FOLDS_MODES}
 FOLDS_CELLS = [
@@ -338,8 +341,8 @@ BUDGET_HOURS = {BUDGET_HOURS}  # whole kernel, all folds; each fold gets (time l
 EPOCHS = 30
 EVAL_EVERY = 2
 SELECT_BY = "f1"
-ENCODER_LR_MULT = 1.0
-VIT_INPUT = 448  # unused (DINOv2 only)
+ENCODER_LR_MULT = {ENCODER_LR_MULT}  # encoder lr = LR * this (0.1 for DINOv2, as E06)
+VIT_INPUT = 448  # DINOv2 only (E06: 448)
 BATCH_SIZE = 16
 LR = 0.0003
 WORKERS = 4
