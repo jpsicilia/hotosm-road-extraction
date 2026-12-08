@@ -131,6 +131,9 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   of 5 degrees over 0-180 (undirected) inside the 5 px band, second head on the same decoder, cross-entropy on road
   pixels only, weight 0.5; masks only at inference. ResNet-34 fold 0 as E04 with the new validation, kernel
   `hotosm-roadseg-orient` (`--mode orient`). Adopted if offline combined~ fold 0 ≥ 0.4928; also check APLS~.
+- **E09 result** (8 Dec, v1 code fcdbe7e, 30 epochs, 0.99 h): val F1 mix 0.4897 (epoch 30, still rising) but
+  offline combined~ **0.4766** at thr 0.15 (E04 0.4828): **not adopted**. F1 up (+0.008 at best F1) while
+  APLS~ **down** (0.410 vs 0.432) and TOPO~ down (0.544 vs 0.563): the orientation head did not help connectivity.
 - **DINOv3 timing only** (Pablo, 7 Dec): `vit_large_patch16_dinov3` architecture WITHOUT weights (`roadseg.bench`,
   kernel `hotosm-roadseg-timing-dinov3`); never download DINOv3 weights (D7 unchanged).
 - **Folds 1-4** (approved 7 Dec): kernels `hotosm-roadseg-folds-resnet34` (budget 5 h) and
