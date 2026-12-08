@@ -128,6 +128,14 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
 - **Ensemble weights** (`scripts/weight_search.py`, steps of 0.1, OOF, thr 0.05): best R/C/D 0.1/0.4/0.5 = 0.5043,
   +0.0028 over equal weights: below the +0.003 rule (Pablo, 8 Dec), so **equal weights** stay.
   Submission (c) `outputs/sub_c_rcd5f_t005/` (R 5f + C 5f + D 5f, equal, thr 0.05), 8 Dec, not uploaded.
+- Submission (e) `outputs/sub_e_cd5f_t005/` (ConvNeXt 5f + DINOv2 5f, equal, thr 0.05), 8 Dec, not uploaded.
+  Pablo uploads (c) and (e) on 8 Dec so the public LB breaks the tie.
+- **TTA** (approved 8 Dec): `roadseg.tta`, kernels `hotosm-roadseg-tta-dinov2` and `hotosm-roadseg-tta-rc`
+  (`make_notebook.py --mode tta_dinov2|tta_rc`), sources pinned to the evaluated versions (train 2, probs 1,
+  dinov2 5, convnext 1, folds-resnet34 2, folds-convnext 1, folds-dinov2 1); each checkpoint checked for
+  encoder/fold/epoch and against its saved val probabilities. **Rule: adopted if OOF combined~ of the equal-weight
+  trio at thr 0.05 reaches >= 0.5045** (no-TTA 0.5015); also report C+D and each encoder. Do not rerun any
+  training kernel while TTA runs.
 - GPU quota 8 Dec 07:43 (API): 73,313 s used (20.4 h of 30 h).
 - **Submission rule (Pablo, 7 Dec): threshold 0.05** (low thresholds beat the local optimum twice on public).
   Ensemble submissions, not uploaded: `outputs/sub_a_rc5f_t005/` (ResNet 5 folds + ConvNeXt 5 folds) and
@@ -172,7 +180,7 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
 - `scripts/tune_offline.py` (4 Dec): threshold × gap × spur grid on saved fold-0 validation
   probabilities (`val_probs.npz`, float16), reports F1 / APLS~ / TOPO~ / combined~ per city and test mix.
 - `kaggle/`: `upload_src.sh` (private code dataset; accepts `~/.kaggle/access_token`, CLI 2.2.5 in
-  `.venv` needs `six`), `make_notebook.py --mode smoke|full|dinov2|convnext|orient|probs|timing|timing_dinov3|folds_resnet34|folds_convnext|folds_dinov2`.
+  `.venv` needs `six`), `make_notebook.py --mode smoke|full|dinov2|convnext|orient|probs|timing|timing_dinov3|folds_resnet34|folds_convnext|folds_dinov2|tta_dinov2|tta_rc`.
 - `src/roadseg/bench.py` (6 Dec): timing benchmark; `scripts/submission_from_probs.py`: CPU submission
   from saved test probabilities; `scripts/ensemble_probs.py` (7 Dec): mean of several models' saved probabilities.
 

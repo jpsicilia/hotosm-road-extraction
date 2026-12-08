@@ -1,0 +1,21 @@
+{
+ "id": "pablosicilia/hotosm-roadseg-tta-dinov2",
+ "title": "hotosm-roadseg-tta-dinov2",
+ "code_file": "hotosm_tta.ipynb",
+ "language": "python",
+ "kernel_type": "notebook",
+ "is_private": true,
+ "enable_gpu": true,
+ "enable_tpu": false,
+ "enable_internet": true,
+ "dataset_sources": [
+  "pablosicilia/road-extrension-data-train",
+  "pablosicilia/road-extension-data-test",
+  "pablosicilia/hotosm-roadseg-src"
+ ],
+ "competition_sources": [],
+ "kernel_sources": [
+  "pablosicilia/hotosm-roadseg-dinov2/5",
+  "pablosicilia/hotosm-roadseg-folds-dinov2/1"
+ ]
+}

@@ -436,6 +436,81 @@ for d in done:
 """),
 ]
 
+# TTA (Pablo, 8 Dec): 8-way dihedral TTA for the 15 fold models, two kernels in parallel. Each source kernel is
+# pinned to the exact version that produced the evaluated run; `roadseg.tta` checks encoder, fold and epoch of
+# every checkpoint and that it reproduces the validation probabilities its run saved.
+# (encoder, fold, best epoch, kernel slug, checkpoint path, kernel slug of saved val probs, val probs path)
+TTA_SOURCES = {
+    "hotosm-roadseg-train": 2, "hotosm-roadseg-probs": 1, "hotosm-roadseg-dinov2": 5, "hotosm-roadseg-convnext": 1,
+    "hotosm-roadseg-folds-resnet34": 2, "hotosm-roadseg-folds-convnext": 1, "hotosm-roadseg-folds-dinov2": 1,
+}
+_FOLD_EPOCHS = {"resnet34": (20, 22, 26, 28), "convnext_small": (22, 18, 24, 22), "dinov2_vits14": (20, 26, 24, 26)}
+_FOLDS_SLUG = {"resnet34": "hotosm-roadseg-folds-resnet34", "convnext_small": "hotosm-roadseg-folds-convnext",
+               "dinov2_vits14": "hotosm-roadseg-folds-dinov2"}
+_FOLD0 = {  # fold 0 = E04 / E07 / E06; E04's validation probabilities come from the probs kernel
+    "resnet34": (22, "hotosm-roadseg-train", "run/best.pt", "hotosm-roadseg-probs", "val_probs.npz"),
+    "convnext_small": (26, "hotosm-roadseg-convnext", "run/best.pt", "hotosm-roadseg-convnext", "val_probs.npz"),
+    "dinov2_vits14": (22, "hotosm-roadseg-dinov2", "run/best.pt", "hotosm-roadseg-dinov2", "val_probs.npz"),
+}
+
+
+def tta_models(encoders) -> list[tuple]:
+    rows = []
+    for enc in encoders:
+        rows.append((enc, 0) + _FOLD0[enc])
+        for k, ep in zip((1, 2, 3, 4), _FOLD_EPOCHS[enc]):
+            rows.append((enc, k, ep, _FOLDS_SLUG[enc], f"fold{k}/run/best.pt", _FOLDS_SLUG[enc], f"fold{k}/val_probs.npz"))
+    return rows
+
+
+TTA_MODES = {"tta_dinov2": ("dinov2_vits14",), "tta_rc": ("resnet34", "convnext_small")}
+TTA_KERNELS = {m: f"{OWNER}/hotosm-roadseg-{m.replace('_', '-')}" for m in TTA_MODES}
+TTA_CELLS = [
+    ("markdown", """# HOTOSM road segmentation: 8-way TTA ({mode})
+
+No training. Loads the fold models' `best.pt` from the attached kernel outputs (each pinned to the version
+of the evaluated run), checks encoder / fold / epoch and that each checkpoint reproduces the validation
+probabilities its training run saved, then predicts validation (that fold) and test with 8-way dihedral
+TTA. Outputs: `tta/<encoder>_fold<k>_val_tta.npz` and `tta/<encoder>_test_tta.npz` (mean of 5 folds).
+Code: dataset `{src}`."""),
+    ("code", """MODE = "{mode}"
+MODELS = {models}
+WORKERS = 4
+BATCH_SIZE = 32"""),
+    CELLS[2], CELLS[3], CELLS[4],
+    ("code", """# Find each source kernel by an exact path component (hotosm-roadseg-dinov2 is a substring of
+# hotosm-roadseg-folds-dinov2), then run roadseg.tta with every model's expected encoder, fold and epoch.
+def source_root(slug):
+    roots = sorted({p.split(f"/{slug}/")[0] + f"/{slug}" for p in glob.glob(f"{INPUT}/**/{slug}/**", recursive=True)})
+    assert len(roots) == 1, (slug, roots)
+    return roots[0]
+
+specs = []
+for enc, fold, epoch, ck_slug, ck_rel, val_slug, val_rel in MODELS:
+    ck, val = f"{source_root(ck_slug)}/{ck_rel}", f"{source_root(val_slug)}/{val_rel}"
+    assert os.path.exists(ck) and os.path.exists(val), (ck, val)
+    specs += ["--model", f"{enc}:{fold}:{epoch}:{ck}:{val}"]
+    print("expected", enc, "fold", fold, "epoch", epoch, "|", ck, "|", val)
+
+def run(cmd):
+    env = {**os.environ, "PYTHONPATH": CODE_DIR}
+    print("$", " ".join(cmd), flush=True)
+    p = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    for line in p.stdout:
+        print(line, end="", flush=True)
+    if p.wait() != 0:
+        raise RuntimeError(f"command failed with code {p.returncode}")
+
+import time
+T0 = time.time()
+run([sys.executable, "-m", "roadseg.tta", "--data-dir", DATA_DIR, "--test-csv", f"{DATA_DIR}/Test.csv",
+     "--out", "/kaggle/working/tta", "--batch-size", str(BATCH_SIZE), "--workers", str(WORKERS)] + specs)
+print(f"TTA finished in {(time.time() - T0) / 3600:.2f} h")
+for f in sorted(os.listdir("/kaggle/working/tta")):
+    print(f, f"{os.path.getsize('/kaggle/working/tta/' + f) / 2**20:.0f} MB")
+"""),
+]
+
 
 def build(mode: str) -> dict:
     if mode == "probs":
@@ -445,6 +520,9 @@ def build(mode: str) -> dict:
         cell_list = TIMING_CELLS
     elif mode in FOLDS_MODES:
         params, cell_list = {**FOLDS_MODES[mode], "mode": mode, "src": SRC_DATASET}, FOLDS_CELLS
+    elif mode in TTA_MODES:
+        params = {"mode": mode, "src": SRC_DATASET, "models": repr(tta_models(TTA_MODES[mode]))}
+        cell_list = TTA_CELLS
     else:
         params, cell_list = {**MODES[mode], "mode": mode, "src": SRC_DATASET}, CELLS
     cells = []
@@ -462,7 +540,7 @@ def build(mode: str) -> dict:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=sorted(MODES) + ["probs", "timing", "timing_dinov3"] + sorted(FOLDS_MODES), default="smoke",
+    ap.add_argument("--mode", choices=sorted(MODES) + ["probs", "timing", "timing_dinov3"] + sorted(FOLDS_MODES) + sorted(TTA_MODES), default="smoke",
                     help="probs: no training, probabilities from the train kernel's best.pt")
     a = ap.parse_args()
     probs = a.mode == "probs"
@@ -479,6 +557,8 @@ def main():
         out, code_file, kernel = os.path.join(HERE, "notebook_convnext"), "hotosm_train.ipynb", CONVNEXT_KERNEL
     elif a.mode in FOLDS_MODES:
         out, code_file, kernel = os.path.join(HERE, f"notebook_{a.mode}"), "hotosm_folds.ipynb", FOLDS_KERNELS[a.mode]
+    elif a.mode in TTA_MODES:
+        out, code_file, kernel = os.path.join(HERE, f"notebook_{a.mode}"), "hotosm_tta.ipynb", TTA_KERNELS[a.mode]
     elif a.mode == "dinov2":
         out, code_file, kernel = os.path.join(HERE, "notebook_dinov2"), "hotosm_train.ipynb", DINOV2_KERNEL
     else:
@@ -491,6 +571,9 @@ def main():
             "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": True,
             "dataset_sources": DATASETS, "competition_sources": [],
             "kernel_sources": [TRAIN_KERNEL] if probs else [PROBS_KERNEL] if a.mode in TIMING_CONFIGS else []}
+    if a.mode in TTA_MODES:  # pinned versions of exactly the kernels this mode reads
+        slugs = sorted({m[3] for m in tta_models(TTA_MODES[a.mode])} | {m[5] for m in tta_models(TTA_MODES[a.mode])})
+        meta["kernel_sources"] = [f"{OWNER}/{s}/{TTA_SOURCES[s]}" for s in slugs]
     with open(os.path.join(out, "kernel-metadata.json"), "w") as f:
         json.dump(meta, f, indent=1)
     print(f"wrote {out}/{code_file} ({a.mode}) and kernel-metadata.json")
