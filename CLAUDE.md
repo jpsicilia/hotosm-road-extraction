@@ -122,6 +122,13 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   best: ResNet-34 0.4775 / 0.4775 (0.05), ConvNeXt 0.4723 / 0.4771 (0.02), **ResNet + ConvNeXt 0.4934 / 0.4937**
   (0.15; flat 0.04-0.25). Per-fold F1 mix at 0.05: ResNet 0.471 ± 0.013, ConvNeXt 0.470 ± 0.010, ensemble
   0.485 ± 0.012, ensemble better than both encoders in all 5 folds.
+- **DINOv2 folds 1-4** (8 Dec, `hotosm-roadseg-folds-dinov2`, code 4e03423, 7.60 h of 9 h): best F1 mix 0.465 /
+  0.475 / 0.475 / 0.495. **OOF at thr 0.05** (combined~): DINOv2 0.4896, R+D 0.4970, **C+D 0.5030**, R+C+D equal
+  0.5015 (best 0.5033 at 0.20). Per-fold F1 mix: DINOv2 0.480 ± 0.012, C+D 0.492 ± 0.012, R+C+D 0.491 ± 0.012.
+- **Ensemble weights** (`scripts/weight_search.py`, steps of 0.1, OOF, thr 0.05): best R/C/D 0.1/0.4/0.5 = 0.5043,
+  +0.0028 over equal weights: below the +0.003 rule (Pablo, 8 Dec), so **equal weights** stay.
+  Submission (c) `outputs/sub_c_rcd5f_t005/` (R 5f + C 5f + D 5f, equal, thr 0.05), 8 Dec, not uploaded.
+- GPU quota 8 Dec 07:43 (API): 73,313 s used (20.4 h of 30 h).
 - **Submission rule (Pablo, 7 Dec): threshold 0.05** (low thresholds beat the local optimum twice on public).
   Ensemble submissions, not uploaded: `outputs/sub_a_rc5f_t005/` (ResNet 5 folds + ConvNeXt 5 folds) and
   `outputs/sub_b_rc5f_e06_t005/` (+ E06), test = mean of each encoder's fold models, then equal-weight mean.
