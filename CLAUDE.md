@@ -180,6 +180,12 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   epoch 2 0.4173, epoch 4 0.4142. Not relaunched (needs Pablo). GPU quota API after the stop: timeUsed 1,359.7 s
   (was 85,437 s on 8 Dec; refresh still 12 Dec 00:00 UTC): unexplained, check Settings.
   **v2 approved 9 Dec (option B)**: first validation at epoch 4, guard 2.0 h, estimate ~1.8 h.
+  **E11 v2 result** (9 Dec 11:18-13:27, code 704160a, 30 epochs, GPU 6,610 s = 1.84 h by API delta; epoch-4 projection
+  1.81 h; train 187 s/epoch, val ~52 s): best epoch 22, val F1 mix 0.4869 (thr 0.20). Offline combined~ at thr 0.05
+  **0.4878** (E04 0.4828, +0.0050; < 0.4928); best 0.4913 at thr 0.20. Fold-0 trio E11+E06+E07 at thr 0.05 **0.5066** vs
+  E04+E06+E07 0.5067 (-0.0001); at best thr 0.25: 0.5105 vs 0.5090 (+0.0015): **not adopted** (both branches fail).
+  F1 at 0.05 Freetown/Nairobi/Stellenbosch 0.478/0.526/0.585 (E04 0.475/0.504/0.565). Outputs `outputs/e11/`,
+  `outputs/ens_e06_e07_e11/`. GPU quota API 9 Dec ~14:35: timeUsed 7,969 s (counter still reset vs 8 Dec, unexplained).
 - **First validation at epoch 4 by default (Pablo, 9 Dec) for every future run**: `roadseg.train --first-eval-epoch`
   (default 4; 1 = old behaviour; the last epoch always validates). Reason: the epoch-2 validation took 923-1,433 s.
 - **Submission rule (Pablo, 7 Dec): threshold 0.05** (low thresholds beat the local optimum twice on public).
