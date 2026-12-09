@@ -175,6 +175,10 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   raises it by >= 0.003.** Pablo: launch directly only if the cost is <= 2 h. Estimate 9 Dec: ~2.0 h (range 1.6-2.8 h;
   CPU step ratio 512/256 = 3.9x on E04/E09 timings), so guard `MAX_HOURS 2.0` at epoch 4. Kernel `hotosm-roadseg-e11`
   (`make_notebook.py --mode e11`).
+  **v1 (9 Dec, code 56ed51c) STOPPED by the guard at epoch 4**: projected 2.14 h > 2.0 h. Train 179 s/epoch, validation
+  58 s, but the FIRST validation (epoch 2) took 1,433 s (0.40 h; E09 923 s, E10 219 s; later ones ~50-60 s). Val F1 mix
+  epoch 2 0.4173, epoch 4 0.4142. Not relaunched (needs Pablo). GPU quota API after the stop: timeUsed 1,359.7 s
+  (was 85,437 s on 8 Dec; refresh still 12 Dec 00:00 UTC): unexplained, check Settings.
 - **Submission rule (Pablo, 7 Dec): threshold 0.05** (low thresholds beat the local optimum twice on public).
   Ensemble submissions, not uploaded: `outputs/sub_a_rc5f_t005/` (ResNet 5 folds + ConvNeXt 5 folds) and
   `outputs/sub_b_rc5f_e06_t005/` (+ E06), test = mean of each encoder's fold models, then equal-weight mean.
