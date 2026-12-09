@@ -158,6 +158,8 @@ def main(argv=None):
                     help="dinov2_vits14 (D7): only once DINOv2 is declared on the forum")
     ap.add_argument("--vit-input", type=int, default=448,
                     help="dinov2 only: tile resized to this (multiple of 14; 448 -> 8 px/token, 336 -> 10.7)")
+    ap.add_argument("--input-scale", type=int, default=1,
+                    help="E11, U-Net encoders: tile enlarged x N (bilinear) before the network, logits back to 256")
     ap.add_argument("--encoder-lr-mult", type=float, default=1.0,
                     help="encoder learning rate = lr * this (e.g. 0.1 for a ViT); 1.0 = one group")
     ap.add_argument("--save-val-probs", default=None,
@@ -228,7 +230,8 @@ def main(argv=None):
     val_loader = DataLoader(val_ds, batch_size=a.batch_size * 2, shuffle=False, num_workers=a.workers)
 
     model = build_model(pretrained=True, weights_path=a.weights_path, encoder=a.encoder,
-                        vit_input=a.vit_input, orientation_classes=n_orient).to(device)
+                        vit_input=a.vit_input, orientation_classes=n_orient,
+                        input_scale=a.input_scale).to(device)
     if a.encoder_lr_mult == 1.0:
         groups, max_lr = [{"params": list(model.parameters())}], a.lr
     else:
@@ -264,7 +267,7 @@ def main(argv=None):
                 best = {**top, "epoch": epoch}
                 torch.save({"model": model.state_dict(), "threshold": top["threshold"], "encoder": a.encoder,
                             "vit_input": a.vit_input, "orientation_classes": n_orient,
-                            "select_by": a.select_by, "epoch": epoch, "fold": a.fold, "seed": a.seed},
+                            "input_scale": a.input_scale, "select_by": a.select_by, "epoch": epoch, "fold": a.fold, "seed": a.seed},
                            os.path.join(a.out, "best.pt"))
         rec["seconds"] = time.time() - t0
         history.append(rec)
@@ -292,7 +295,7 @@ def main(argv=None):
                                  f"Reduce epochs or input size and relaunch.")
     torch.save({"model": model.state_dict(), "threshold": best["threshold"] if best else 0.5,
                 "encoder": a.encoder, "vit_input": a.vit_input, "orientation_classes": n_orient,
-                "select_by": a.select_by, "epoch": a.epochs, "fold": a.fold, "seed": a.seed}, os.path.join(a.out, "last.pt"))
+                "input_scale": a.input_scale, "select_by": a.select_by, "epoch": a.epochs, "fold": a.fold, "seed": a.seed}, os.path.join(a.out, "last.pt"))
     print("best", json.dumps(best))
     if a.save_val_probs and best is not None:
         ckpt = torch.load(os.path.join(a.out, "best.pt"), map_location=device, weights_only=True)

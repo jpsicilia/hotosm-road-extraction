@@ -23,7 +23,7 @@ DATASETS = [f"{OWNER}/road-extrension-data-train",  # sic: the typo is in the re
 _BASE = {"SELECT_BY": "f1", "USE_TTA": False, "ENCODER": "resnet34", "ENCODER_LR_MULT": 1.0,
          "LR": 3e-4, "SAVE_PROBS": True, "CLOSE_GAPS_M": 0.0, "PRUNE_SPURS_M": 0.0, "MAX_HOURS": 0.0,
          "VIT_INPUT": 448, "EVAL_EVERY": 1, "NO_TOPOLOGY": False, "ORIENT_WEIGHT": 0.0,
-         "EXTRA_PER_BATCH": 0}
+         "EXTRA_PER_BATCH": 0, "INPUT_SCALE": 1}
 MODES = {
     "smoke": {**_BASE, "EPOCHS": 2},
     "full": {**_BASE, "EPOCHS": 30},
@@ -43,6 +43,10 @@ MODES = {
     # batches per epoch as E06; validation on our fold-0 tiles only. Tiles from the CPU kernel (pinned version).
     "e10": {**_BASE, "EPOCHS": 30, "ENCODER": "dinov2_vits14", "ENCODER_LR_MULT": 0.1, "MAX_HOURS": 4.0,
             "EVAL_EVERY": 2, "NO_TOPOLOGY": True, "EXTRA_PER_BATCH": 5},
+    # E11 (Pablo, 9 Dec): ResNet-34 fold 0 as E04 with the new validation (as E09 without the orientation head),
+    # tile enlarged x2 (256 -> 512, bilinear) before the network, logits back to 256 before loss and vectoriser.
+    # Pablo's budget: launch only if <= 2 h; estimate ~2.0 h (1.6-2.8 h), so the guard enforces it at epoch 4.
+    "e11": {**_BASE, "EPOCHS": 30, "MAX_HOURS": 2.0, "EVAL_EVERY": 2, "NO_TOPOLOGY": True, "INPUT_SCALE": 2},
 }
 
 CELLS = [
@@ -67,6 +71,7 @@ PRUNE_SPURS_M = {PRUNE_SPURS_M}
 MAX_HOURS = {MAX_HOURS}  # stop at the guard epoch (4) if the projected run is longer (0 = off)
 EVAL_EVERY = {EVAL_EVERY}  # validate every N epochs and at the last one
 NO_TOPOLOGY = {NO_TOPOLOGY}  # True: F1 only during training; approximate APLS/TOPO offline
+INPUT_SCALE = {INPUT_SCALE}  # E11: tile enlarged xN (bilinear) before the network, logits back to 256 (1 = off)
 ORIENT_WEIGHT = {ORIENT_WEIGHT}  # E09: weight of the road-orientation head loss (0 = off); masks only at inference
 EXTRA_PER_BATCH = {EXTRA_PER_BATCH}  # E10: SpaceNet tiles in every batch of BATCH_SIZE (0 = off)
 FOLD = 0
@@ -181,7 +186,8 @@ run([sys.executable, "-m", "roadseg.train", "--data-dir", DATA_DIR, "--train-csv
      "--lr", str(LR), "--workers", str(WORKERS), "--seed", str(SEED), "--select-by", SELECT_BY, "--out", OUT,
      "--limit-train", str(LIMIT_TRAIN), "--limit-val", str(LIMIT_VAL),
      "--encoder", ENCODER, "--encoder-lr-mult", str(ENCODER_LR_MULT), "--max-hours", str(MAX_HOURS),
-     "--vit-input", str(VIT_INPUT), "--eval-every", str(EVAL_EVERY), "--orientation-weight", str(ORIENT_WEIGHT)]
+     "--vit-input", str(VIT_INPUT), "--eval-every", str(EVAL_EVERY), "--orientation-weight", str(ORIENT_WEIGHT),
+     "--input-scale", str(INPUT_SCALE)]
     + (["--no-topology-report"] if NO_TOPOLOGY else [])
     + (["--save-val-probs", "/kaggle/working/val_probs.npz"] if SAVE_PROBS else []) + EXTRA_ARGS)
 """),
@@ -228,6 +234,7 @@ TIMING_CONFIGS = {"timing": "resnet34_256,dinov2_448,dinov2_336,convnext_small_2
                   "timing_dinov3": "dinov3_vitl16_256,dinov3_vitl16_448"}
 ORIENT_KERNEL = f"{OWNER}/hotosm-roadseg-orient"
 E10_KERNEL = f"{OWNER}/hotosm-roadseg-e10"
+E11_KERNEL = f"{OWNER}/hotosm-roadseg-e11"
 SPACENET_KERNEL = f"{OWNER}/hotosm-roadseg-spacenet"  # CPU only: SpaceNet 3 tiles for E10
 SPACENET_VERSION = 1  # pinned version of the CPU kernel output that E10 reads (checked overlays)
 SPACENET_CELLS = [
@@ -634,6 +641,8 @@ def main():
         out, code_file, kernel = os.path.join(HERE, "notebook_spacenet"), "hotosm_spacenet.ipynb", SPACENET_KERNEL
     elif a.mode == "e10":
         out, code_file, kernel = os.path.join(HERE, "notebook_e10"), "hotosm_train.ipynb", E10_KERNEL
+    elif a.mode == "e11":
+        out, code_file, kernel = os.path.join(HERE, "notebook_e11"), "hotosm_train.ipynb", E11_KERNEL
     elif a.mode in TTA_MODES:
         out, code_file, kernel = os.path.join(HERE, f"notebook_{a.mode}"), "hotosm_tta.ipynb", TTA_KERNELS[a.mode]
     elif a.mode == "dinov2":

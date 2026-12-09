@@ -131,18 +131,45 @@ class OrientationUnet(torch.nn.Module):
         return (mask, self.orientation_head(decoded)) if with_orientation else mask
 
 
+class UpscaledInput(torch.nn.Module):
+    """E11: the tile is enlarged x`scale` (bilinear) before the network and the logits are brought back to
+    the tile size (bilinear; for x2 that is the mean of each 2 x 2 block), so the loss, the threshold and the
+    vectoriser still work at 256 px, as with DINOv2's internal resize.
+    """
+
+    def __init__(self, net: torch.nn.Module, scale: int):
+        super().__init__()
+        self.net = net
+        self.scale = scale
+
+    @property
+    def encoder(self) -> torch.nn.Module:
+        return self.net.encoder
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        import torch.nn.functional as F
+        h, w = x.shape[-2:]
+        big = F.interpolate(x, size=(h * self.scale, w * self.scale), mode="bilinear", align_corners=False)
+        return F.interpolate(self.net(big), size=(h, w), mode="bilinear", align_corners=False)
+
+
 def build_model(pretrained: bool = True, weights_path: str | None = None,
                 encoder: str = "resnet34", vit_input: int = DINOV2_INPUT,
-                orientation_classes: int = 0) -> torch.nn.Module:
+                orientation_classes: int = 0, input_scale: int = 1) -> torch.nn.Module:
     """Single-channel logits (B, 1, H, W) for the road band. `model.encoder` is the pretrained part.
 
     orientation_classes > 0 (E09, U-Net encoders only): wrap in OrientationUnet (second decoder head).
+    input_scale > 1 (E11, U-Net encoders only): wrap in UpscaledInput (DINOv2 has its own vit_input).
     """
     model = _build_base(pretrained, weights_path, encoder, vit_input)
+    if (orientation_classes or input_scale != 1) and encoder == "dinov2_vits14":
+        raise ValueError("orientation head and input_scale are implemented for the U-Net encoders only")
+    if orientation_classes and input_scale != 1:
+        raise ValueError("orientation head and input_scale cannot be combined")
     if orientation_classes:
-        if encoder == "dinov2_vits14":
-            raise ValueError("orientation head is implemented for the U-Net encoders only")
         model = OrientationUnet(model, orientation_classes)
+    if input_scale != 1:
+        model = UpscaledInput(model, input_scale)
     return model
 
 

@@ -168,6 +168,13 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   thr 0.25 vs E04+E07+E06 0.5090 (+0.0015; at thr 0.05: 0.5064 vs 0.5067): **not adopted** (both branches of the rule
   fail). Per city at best: F1 Freetown 0.485 (E06 0.483), Nairobi 0.536 (0.562), Stellenbosch 0.580 (0.548).
   Outputs `outputs/e10/`, `outputs/ens_e04_e07_e10/`. GPU quota after E10 (API, 14:58): 85,437 s used (23.7 h of 30 h).
+- **E11** (criterion fixed 9 Dec BEFORE running): ResNet-34 with the tile enlarged x2 (256 -> 512, bilinear) before the
+  network, logits back to 256 (bilinear = 2x2 mean) before loss and vectoriser (`--input-scale 2`, `UpscaledInput`).
+  Fold 0, E04 settings with the new validation (as E09 without the orientation head), val and test probs saved.
+  **Adopted if fold-0 combined~ at thr 0.05 >= 0.4928** (E04 + 0.010) **or if replacing E04 by E11 in the fold-0 trio
+  raises it by >= 0.003.** Pablo: launch directly only if the cost is <= 2 h. Estimate 9 Dec: ~2.0 h (range 1.6-2.8 h;
+  CPU step ratio 512/256 = 3.9x on E04/E09 timings), so guard `MAX_HOURS 2.0` at epoch 4. Kernel `hotosm-roadseg-e11`
+  (`make_notebook.py --mode e11`).
 - **Submission rule (Pablo, 7 Dec): threshold 0.05** (low thresholds beat the local optimum twice on public).
   Ensemble submissions, not uploaded: `outputs/sub_a_rc5f_t005/` (ResNet 5 folds + ConvNeXt 5 folds) and
   `outputs/sub_b_rc5f_e06_t005/` (+ E06), test = mean of each encoder's fold models, then equal-weight mean.
@@ -211,7 +218,7 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
 - `scripts/tune_offline.py` (4 Dec): threshold × gap × spur grid on saved fold-0 validation
   probabilities (`val_probs.npz`, float16), reports F1 / APLS~ / TOPO~ / combined~ per city and test mix.
 - `kaggle/`: `upload_src.sh` (private code dataset; accepts `~/.kaggle/access_token`, CLI 2.2.5 in
-  `.venv` needs `six`), `make_notebook.py --mode smoke|full|dinov2|convnext|orient|probs|timing|timing_dinov3|folds_resnet34|folds_convnext|folds_dinov2|tta_dinov2|tta_rc|tta_dinov2_b|spacenet_prep|e10`.
+  `.venv` needs `six`), `make_notebook.py --mode smoke|full|dinov2|convnext|orient|probs|timing|timing_dinov3|folds_resnet34|folds_convnext|folds_dinov2|tta_dinov2|tta_rc|tta_dinov2_b|spacenet_prep|e10|e11`.
 - `src/roadseg/bench.py` (6 Dec): timing benchmark; `scripts/submission_from_probs.py`: CPU submission
   from saved test probabilities; `scripts/ensemble_probs.py` (7 Dec): mean of several models' saved probabilities.
 
