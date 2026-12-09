@@ -179,6 +179,9 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   58 s, but the FIRST validation (epoch 2) took 1,433 s (0.40 h; E09 923 s, E10 219 s; later ones ~50-60 s). Val F1 mix
   epoch 2 0.4173, epoch 4 0.4142. Not relaunched (needs Pablo). GPU quota API after the stop: timeUsed 1,359.7 s
   (was 85,437 s on 8 Dec; refresh still 12 Dec 00:00 UTC): unexplained, check Settings.
+  **v2 approved 9 Dec (option B)**: first validation at epoch 4, guard 2.0 h, estimate ~1.8 h.
+- **First validation at epoch 4 by default (Pablo, 9 Dec) for every future run**: `roadseg.train --first-eval-epoch`
+  (default 4; 1 = old behaviour; the last epoch always validates). Reason: the epoch-2 validation took 923-1,433 s.
 - **Submission rule (Pablo, 7 Dec): threshold 0.05** (low thresholds beat the local optimum twice on public).
   Ensemble submissions, not uploaded: `outputs/sub_a_rc5f_t005/` (ResNet 5 folds + ConvNeXt 5 folds) and
   `outputs/sub_b_rc5f_e06_t005/` (+ E06), test = mean of each encoder's fold models, then equal-weight mean.

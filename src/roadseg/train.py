@@ -36,6 +36,15 @@ VECTORIZE_S_PER_TILE = 0.005  # measured 4.5 ms/tile on Kaggle (roadseg.bench, 6
 TRAIN_THRESHOLDS = (0.05, 0.10, 0.20, 0.30, 0.50)
 
 
+def eval_epoch_list(epochs: int, eval_every: int, first_eval: int) -> list[int]:
+    """Epochs that validate: every `eval_every`, none before `first_eval`, always the last one.
+
+    first_eval defaults to 4 (Pablo, 9 Dec): the first validation, at epoch 2, took 923-1,433 s in E09/E11 (vs ~50-60 s
+    later), enough to push the epoch-4 guard projection over its limit.
+    """
+    return [e for e in range(1, epochs + 1) if (e % eval_every == 0 and e >= first_eval) or e == epochs]
+
+
 def project_run(history: list[dict], epochs: int, eval_epochs: list[int], elapsed_s: float,
                 n_val: int) -> dict:
     """Projected total run time (seconds per part) from the epochs done so far.
@@ -153,6 +162,8 @@ def main(argv=None):
     ap.add_argument("--weight-decay", type=float, default=1e-4)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--eval-every", type=int, default=1)
+    ap.add_argument("--first-eval-epoch", type=int, default=4,
+                    help="no validation before this epoch (the last epoch always validates); 1 = old behaviour")
     ap.add_argument("--weights-path", default=None, help="local pretrained encoder weights")
     ap.add_argument("--encoder", choices=ENCODERS, default="resnet34",
                     help="dinov2_vits14 (D7): only once DINOv2 is declared on the forum")
@@ -246,7 +257,7 @@ def main(argv=None):
     loss_fn = BceDiceLoss()
 
     best, history = None, []
-    eval_epochs = [e for e in range(1, a.epochs + 1) if e % a.eval_every == 0 or e == a.epochs]
+    eval_epochs = eval_epoch_list(a.epochs, a.eval_every, a.first_eval_epoch)
     guard_epoch = next((e for e in eval_epochs if e >= a.guard_epoch), a.epochs)
     t_run = time.time()
     for epoch in range(1, a.epochs + 1):

@@ -198,7 +198,7 @@ def test_train_stops_when_projection_exceeds_max_hours(data_dir, tmp_path, monke
     with pytest.raises(SystemExit, match="projected"):
         train_mod.main(["--data-dir", data_dir, "--train-csv", str(csv), "--mosaic-csv", "unused", "--epochs", "1000",
                         "--batch-size", "2", "--workers", "0", "--no-topology-report", "--out", str(run),
-                        "--max-hours", "1e-6", "--eval-every", "2"])
+                        "--max-hours", "1e-6", "--eval-every", "2", "--first-eval-epoch", "1"])
     hist = json.load(open(run / "history.json"))["history"]
     assert len(hist) == 4  # stops at the guard epoch (4 by default), history kept on disk
     assert ["val" in r for r in hist] == [False, True, False, True]  # --eval-every 2
@@ -230,3 +230,26 @@ def test_project_run_uses_median_train_and_last_validation():
     final = (1000 + TEST_TILES) * 0.01 + TEST_TILES * VECTORIZE_S_PER_TILE
     expected = 1800 + 26 * 51 + 13 * 150 + final
     assert pr["hours"] == pytest.approx(expected / 3600)
+
+
+def test_first_validation_waits_for_epoch_4_by_default():
+    from roadseg.train import eval_epoch_list, main
+    assert eval_epoch_list(30, 2, 4) == list(range(4, 31, 2))  # no epoch-2 validation
+    assert eval_epoch_list(30, 2, 1) == list(range(2, 31, 2))  # old behaviour
+    assert eval_epoch_list(3, 2, 4) == [3]  # short runs still validate their last epoch
+    assert eval_epoch_list(30, 1, 4) == list(range(4, 31))
+    import argparse
+    import roadseg.train as t
+    captured = {}
+    real_parse = argparse.ArgumentParser.parse_args
+    def grab(self, argv=None, ns=None):
+        a = real_parse(self, argv, ns)
+        captured["a"] = a
+        raise SystemExit(0)
+    try:
+        argparse.ArgumentParser.parse_args = grab
+        with pytest.raises(SystemExit):
+            main(["--data-dir", "x", "--train-csv", "x", "--mosaic-csv", "x"])
+    finally:
+        argparse.ArgumentParser.parse_args = real_parse
+    assert captured["a"].first_eval_epoch == 4  # the default for every future run (Pablo, 9 Dec)
