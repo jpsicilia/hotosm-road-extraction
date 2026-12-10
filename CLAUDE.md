@@ -207,6 +207,10 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   Rule (>= +0.003 at 0.15 or on the plateau 0.15-0.20): **not met** at 0.15 nor as plateau level (only the single point
   0.20 reaches +0.0032). Folds 1-4 kernels for E10/E11 NOT prepared (conditional on passing). GPU quota API after:
   timeUsed 9,014 s.
+- **Submission h** (Pablo, 10 Dec; no GPU, not uploaded): R 5f + C 5f + D 5f (each the TTA mean of its 5 folds) + E10 fold 0
+  TTA + E11 fold 0 TTA, the 5 with equal weights (`outputs/test5f/five_m_tta.npz`), thr 0.175 (centre of the plateau):
+  `outputs/sub_h_5m_tta_t0175/submission.csv`, validated (4,548 rows, IDs/order as e04_t005), roads in 74.4 % of tiles,
+  24.9 % of geometries identical to g. **Candidate for the second final selection, not a replacement for g.**
 - **First validation at epoch 4 by default (Pablo, 9 Dec) for every future run**: `roadseg.train --first-eval-epoch`
   (default 4; 1 = old behaviour; the last epoch always validates). Reason: the epoch-2 validation took 923-1,433 s.
 - **Submission rule (Pablo, 7 Dec): threshold 0.05** (low thresholds beat the local optimum twice on public).
