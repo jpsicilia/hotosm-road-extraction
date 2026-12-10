@@ -35,6 +35,13 @@ CONFIGS = {
     # is downloaded; the compute is the same as with weights. Same decoder as our DINOv2 model.
     "dinov3_vitl16_256": {"arch": "dinov3_vitl16", "vit_input": 256},
     "dinov3_vitl16_448": {"arch": "dinov3_vitl16", "vit_input": 448},
+    # Larger DINOv2 (Pablo, 10 Dec), timing only: timm architectures without a pretrained tag, so nothing is
+    # downloaded; weights `.lvd142m` (Apache-2.0, not gated) only for a real run. 4 blocks at the same relative
+    # depths as ViT-S (2, 5, 8, 11).
+    "dinov2b_448": {"timm_arch": "vit_base_patch14_dinov2", "layers": (2, 5, 8, 11), "vit_input": 448},
+    "dinov2b_336": {"timm_arch": "vit_base_patch14_dinov2", "layers": (2, 5, 8, 11), "vit_input": 336},
+    "dinov2l_448": {"timm_arch": "vit_large_patch14_dinov2", "layers": (5, 11, 17, 23), "vit_input": 448},
+    "dinov2l_336": {"timm_arch": "vit_large_patch14_dinov2", "layers": (5, 11, 17, 23), "vit_input": 336},
 }
 DINOV3_ARCH = "vit_large_patch16_dinov3"  # timm architecture name: no pretrained tag, no weights
 DINOV3_LAYERS = (5, 11, 17, 23)  # 24 blocks: the same relative depths as DINOv2-S (2, 5, 8, 11)
@@ -48,6 +55,12 @@ def bench_model(cfg: dict) -> torch.nn.Module:
         from .model import DinoV2Seg
         return DinoV2Seg(pretrained=False, input_size=cfg["vit_input"], timm_name=DINOV3_ARCH,
                          layers=DINOV3_LAYERS, patch=16)
+    if "timm_arch" in cfg:
+        import os
+        os.environ["HF_HUB_OFFLINE"] = "1"
+        from .model import DinoV2Seg
+        return DinoV2Seg(pretrained=False, input_size=cfg["vit_input"], timm_name=cfg["timm_arch"],
+                         layers=tuple(cfg["layers"]), patch=14)
     return build_model(pretrained=False, **cfg)
 TEST_TILES = 4548
 SETUP_SECONDS = 300  # pip, data symlinks, image pre-read (61 s on E06), weights download: estimate

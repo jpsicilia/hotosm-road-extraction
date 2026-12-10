@@ -230,8 +230,10 @@ PROBS_KERNEL = f"{OWNER}/hotosm-roadseg-probs"
 TIMING_KERNEL = f"{OWNER}/hotosm-roadseg-timing"
 # DINOv3 ViT-L/16 timing (Pablo, 7 Dec): architecture only, no weights (D7), own kernel.
 TIMING_DINOV3_KERNEL = f"{OWNER}/hotosm-roadseg-timing-dinov3"
+TIMING_DINOV2_LARGE_KERNEL = f"{OWNER}/hotosm-roadseg-timing-dinov2-large"
 TIMING_CONFIGS = {"timing": "resnet34_256,dinov2_448,dinov2_336,convnext_small_256",
-                  "timing_dinov3": "dinov3_vitl16_256,dinov3_vitl16_448"}
+                  "timing_dinov3": "dinov3_vitl16_256,dinov3_vitl16_448",
+                  "timing_dinov2_large": "dinov2b_448,dinov2b_336,dinov2l_448,dinov2l_336"}
 ORIENT_KERNEL = f"{OWNER}/hotosm-roadseg-orient"
 E10_KERNEL = f"{OWNER}/hotosm-roadseg-e10"
 E11_KERNEL = f"{OWNER}/hotosm-roadseg-e11"
@@ -629,7 +631,7 @@ def build(mode: str) -> dict:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=sorted(MODES) + ["probs", "timing", "timing_dinov3"] + sorted(FOLDS_MODES) + sorted(TTA_MODES)
+    ap.add_argument("--mode", choices=sorted(MODES) + ["probs", "timing", "timing_dinov3", "timing_dinov2_large"] + sorted(FOLDS_MODES) + sorted(TTA_MODES)
                     + ["spacenet_prep"], default="smoke",
                     help="probs: no training, probabilities from the train kernel's best.pt")
     a = ap.parse_args()
@@ -641,6 +643,9 @@ def main():
     elif a.mode == "timing_dinov3":
         out, code_file, kernel = (os.path.join(HERE, "notebook_timing_dinov3"), "hotosm_timing.ipynb",
                                   TIMING_DINOV3_KERNEL)
+    elif a.mode == "timing_dinov2_large":
+        out, code_file, kernel = (os.path.join(HERE, "notebook_timing_dinov2_large"), "hotosm_timing.ipynb",
+                                  TIMING_DINOV2_LARGE_KERNEL)
     elif a.mode == "orient":
         out, code_file, kernel = os.path.join(HERE, "notebook_orient"), "hotosm_train.ipynb", ORIENT_KERNEL
     elif a.mode == "convnext":
