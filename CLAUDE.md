@@ -261,6 +261,11 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   nested V1 0.5652 vs base (max < 0.4, thr 0.15) 0.5652 (+0.00001); best config on the whole OOF 0.5655 (optimistic).
   Every fold chose thr 0.15, gap 20 px with min prob 0.10, max rule 0.40-0.45: the base is already at the optimum.
   No submission j.
+- **Per-city threshold and line shift** (10 Dec, `scripts/city_tune.py`, `outputs/city_tune/`; OOF TTA trio, max < 0.4 rule,
+  thr 0.125-0.20 x dx, dy in -0.5..+1 px, chosen per city inside each fold): **not adopted**, nested V1 0.5658 vs 0.5652
+  (+0.0006). Freetown: optimum shift 0 (base 0.5665 vs best 0.5665). Stable shifts in the small cities (all folds):
+  Nairobi dx +0.5, dy -0.5 (city V1 0.546 -> 0.555), Stellenbosch dy +1.0 (0.556 -> 0.572), but they weigh 8 % of test.
+- E12-b: queued 09:10, **RUNNING from ~10:11** (10 Dec).
 - **Plan to the close (Pablo, 10 Dec; public LB: rank 50 = 0.6101, 1st = 0.6731; we were 185th at 0.555 before i):**
   calendar below. Ideas taken from public sources (no code copied): Kaggle notebook
   sangampaudel77/zindi-competition and the forum (DINOv3 sat493m + full-resolution CNN branch; threshold on a mix of a
