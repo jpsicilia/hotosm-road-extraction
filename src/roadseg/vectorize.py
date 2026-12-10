@@ -232,14 +232,24 @@ def _end_direction(line: LineString, at_start: bool, length_px: float = END_DIRE
     return v / n if n > 0 else v
 
 
+def bridge_min_prob(field: np.ndarray, a: np.ndarray, b: np.ndarray, step_px: float = 1.0) -> float:
+    """Lowest value of `field` sampled every `step_px` along the segment a -> b (ends included)."""
+    n = max(2, int(np.ceil(np.linalg.norm(b - a) / step_px)) + 1)
+    t = np.linspace(0.0, 1.0, n)
+    pts = a[None, :] + t[:, None] * (b - a)[None, :]
+    return float(_bilinear(np.asarray(field, dtype=np.float64), pts[:, 0], pts[:, 1]).min())
+
+
 def close_gaps(lines: list[LineString], max_gap_px: float,
-               max_angle_deg: float = GAP_MAX_ANGLE_DEG) -> list[LineString]:
+               max_angle_deg: float = GAP_MAX_ANGLE_DEG, field: np.ndarray | None = None,
+               min_bridge_prob: float = 0.0) -> list[LineString]:
     """Bridge pairs of loose ends (degree 1) closer than `max_gap_px` that point at each other.
 
     Both ends must point within `max_angle_deg` of the segment joining them, and the two ends must
     belong to different lines. Pairs are taken greedily, shortest gap first, each end used once.
     A bridge is added as its own 2-point line sharing both end points, so the graph connects.
     Ends at the tile border point outwards and so are not bridged to anything inside.
+    field / min_bridge_prob (> 0): also require the probability map to stay >= min_bridge_prob along the bridge.
     """
     if max_gap_px <= 0 or len(lines) < 2:
         return list(lines)
@@ -265,6 +275,8 @@ def close_gaps(lines: list[LineString], max_gap_px: float,
                 continue
             u = v / dist
             if np.dot(di, u) >= cos_max and np.dot(dj, -u) >= cos_max:
+                if field is not None and min_bridge_prob > 0 and bridge_min_prob(field, pi, pj) < min_bridge_prob:
+                    continue
                 candidates.append((dist, i, j))
     used, bridges = set(), []
     for _, i, j in sorted(candidates):
