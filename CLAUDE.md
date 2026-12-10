@@ -253,6 +253,12 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   **E13 result (10 Dec): not adopted.** Nested OOF V1 vs simple rule at 0.10/0.125/0.15/0.175/0.20: 0.5645/0.5652/0.5654/
   0.5652/0.5650 vs 0.5647/0.5654/0.5653/0.5651/0.5644 (max +0.0006). OOF AUC logreg 0.940, tree 0.938, max prob alone
   0.940: the extra features add nothing over the max. Retrying at a lower threshold was never chosen inside the folds.
+- **Joint re-tuning in V1** (Pablo, 10 Dec, criterion fixed before; `scripts/joint_tune.py`, `outputs/joint_tune/`): OOF TTA trio,
+  thr 0.125-0.20 x empty if max < 0.30-0.50 x drop parts < 0/5/10 m x empty if length < 0/5/10/20 m x gap closing 0/12/20 px
+  with min bridge probability 0/0.05/0.10 (1,680 configs), chosen inside each fold, scored out of fold. **Not adopted**:
+  nested V1 0.5652 vs base (max < 0.4, thr 0.15) 0.5652 (+0.00001); best config on the whole OOF 0.5655 (optimistic).
+  Every fold chose thr 0.15, gap 20 px with min prob 0.10, max rule 0.40-0.45: the base is already at the optimum.
+  No submission j.
 - **First validation at epoch 4 by default (Pablo, 9 Dec) for every future run**: `roadseg.train --first-eval-epoch`
   (default 4; 1 = old behaviour; the last epoch always validates). Reason: the epoch-2 validation took 923-1,433 s.
 - **Submission rule: without TTA threshold 0.05** (Pablo, 7 Dec: low thresholds beat the local optimum twice on public);
