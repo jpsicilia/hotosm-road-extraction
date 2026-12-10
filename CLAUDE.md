@@ -265,7 +265,15 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   thr 0.125-0.20 x dx, dy in -0.5..+1 px, chosen per city inside each fold): **not adopted**, nested V1 0.5658 vs 0.5652
   (+0.0006). Freetown: optimum shift 0 (base 0.5665 vs best 0.5665). Stable shifts in the small cities (all folds):
   Nairobi dx +0.5, dy -0.5 (city V1 0.546 -> 0.555), Stellenbosch dy +1.0 (0.556 -> 0.572), but they weigh 8 % of test.
-- E12-b: queued 09:10, **RUNNING from ~10:11** (10 Dec).
+- **E12-b result** (10 Dec, queued 09:10, RUNNING 10:11-13:13, code b6b313f; weights downloaded with no token, licence copy
+  SHA-256 25d122eb...999e as checked): 20 epochs, train 336 s/epoch (benchmark 360), validation ~60 s, epoch-4 projection
+  2.06 h; **best epoch 14, val F1 mix 0.4916** (E06 0.4896), then down to 0.4844 at epoch 20 (overfits after 14).
+  GPU quota API after: timeUsed 16,600 s (was 9,014 s: +2.11 h). Outputs `outputs/e12/`.
+  Fold 0 **without TTA**, V1 (`outputs/e12/v1_notta/`), with the max < 0.4 rule, thr 0.05/0.10/0.15/0.20/0.25:
+  E12 alone 0.5546/0.5502/0.5481/0.5470/0.5464 (E06 0.5499/0.5476/0.5454/0.5438/0.5439); trio E04+E06+E07
+  0.5644/0.5644/0.5635/0.5640/0.5635 -> trio + E12 **0.5673/0.5690/0.5709/0.5726/0.5717** (+0.007 to +0.009 on 0.15-0.20).
+  The rule is decided WITH TTA: kernel `hotosm-roadseg-tta-e12` (`--mode tta_e12`, source e12-b v1 pinned), pushed 13:37.
+  TTA notebooks now define ENCODER (the dependencies cell needs it for DINOv3).
 - **Plan to the close (Pablo, 10 Dec; public LB: rank 50 = 0.6101, 1st = 0.6731; we were 185th at 0.555 before i):**
   calendar below. Ideas taken from public sources (no code copied): Kaggle notebook
   sangampaudel77/zindi-competition and the forum (DINOv3 sat493m + full-resolution CNN branch; threshold on a mix of a

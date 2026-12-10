@@ -539,6 +539,7 @@ TTA_SOURCES = {
     "hotosm-roadseg-train": 2, "hotosm-roadseg-probs": 1, "hotosm-roadseg-dinov2": 5, "hotosm-roadseg-convnext": 1,
     "hotosm-roadseg-folds-resnet34": 2, "hotosm-roadseg-folds-convnext": 1, "hotosm-roadseg-folds-dinov2": 1,
     "hotosm-roadseg-e10": 1, "hotosm-roadseg-e11": 2,  # E11 v1 was stopped by the guard; v2 is the evaluated run
+    "hotosm-roadseg-e12-b": 1,  # E12 (DINOv3 ViT-L/16 SAT), best epoch 14
 }
 _FOLD_EPOCHS = {"resnet34": (20, 22, 26, 28), "convnext_small": (22, 18, 24, 22), "dinov2_vits14": (20, 26, 24, 26)}
 _FOLDS_SLUG = {"resnet34": "hotosm-roadseg-folds-resnet34", "convnext_small": "hotosm-roadseg-folds-convnext",
@@ -569,7 +570,10 @@ TTA_MODES = {"tta_dinov2": ("dinov2_vits14",), "tta_rc": ("resnet34", "convnext_
              "tta_e10_e11": (("dinov2_vits14", 0, 24, "hotosm-roadseg-e10", "run/best.pt", "hotosm-roadseg-e10",
                               "val_probs.npz"),
                              ("resnet34", 0, 22, "hotosm-roadseg-e11", "run/best.pt", "hotosm-roadseg-e11",
-                              "val_probs.npz"))}
+                              "val_probs.npz")),
+             # Pablo, 10 Dec: fold-0 TTA of E12 (DINOv3 ViT-L/16 SAT-493M, best epoch 14) for its V1 rule
+             "tta_e12": (("dinov3_vitl16_sat", 0, 14, "hotosm-roadseg-e12-b", "run/best.pt", "hotosm-roadseg-e12-b",
+                          "val_probs.npz"),)}
 TTA_KERNELS = {m: f"{OWNER}/hotosm-roadseg-{m.replace('_', '-')}" for m in TTA_MODES}
 TTA_CELLS = [
     ("markdown", """# HOTOSM road segmentation: 8-way TTA ({mode})
@@ -581,6 +585,7 @@ TTA. Outputs: `tta/<encoder>_fold<k>_val_tta.npz` and `tta/<encoder>_test_tta.np
 Code: dataset `{src}`."""),
     ("code", """MODE = "{mode}"
 MODELS = {models}
+ENCODER = " ".join(m[0] for m in MODELS)  # read by the dependencies cell (timm >= 1.0.20 for DINOv3)
 WORKERS = 4
 BATCH_SIZE = 32"""),
     CELLS[2], CELLS[3], CELLS[4],
