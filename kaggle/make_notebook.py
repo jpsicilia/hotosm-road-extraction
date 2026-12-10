@@ -23,7 +23,8 @@ DATASETS = [f"{OWNER}/road-extrension-data-train",  # sic: the typo is in the re
 _BASE = {"SELECT_BY": "f1", "USE_TTA": False, "ENCODER": "resnet34", "ENCODER_LR_MULT": 1.0,
          "LR": 3e-4, "SAVE_PROBS": True, "CLOSE_GAPS_M": 0.0, "PRUNE_SPURS_M": 0.0, "MAX_HOURS": 0.0,
          "VIT_INPUT": 448, "EVAL_EVERY": 1, "NO_TOPOLOGY": False, "ORIENT_WEIGHT": 0.0,
-         "EXTRA_PER_BATCH": 0, "INPUT_SCALE": 1}
+         "EXTRA_PER_BATCH": 0, "INPUT_SCALE": 1, "LINE_WEIGHT": 0.0, "LINE_SIGMA": 1.0, "LINE_MIX": 0.5,
+         "NO_CITY_WEIGHTS": False}
 MODES = {
     "smoke": {**_BASE, "EPOCHS": 2},
     "full": {**_BASE, "EPOCHS": 30},
@@ -53,6 +54,15 @@ MODES = {
     "e11": {**_BASE, "EPOCHS": 30, "MAX_HOURS": 2.0, "EVAL_EVERY": 2, "NO_TOPOLOGY": True, "INPUT_SCALE": 2},
 }
 MODES["e12_b"] = MODES["e12"]  # E12 relaunched unchanged in its own kernel
+# E14 / E15 (Pablo, 10 Dec; criteria in CLAUDE.md): ResNet-34 fold 0 as E04 with the new validation (as E11 without the
+# input scale). E14: second head for a soft centre line (sigma 1 px), inference on the 0.5 / 0.5 mix of the two maps.
+# E15: D6 city sampling weights off (uniform sampling; Freetown is 92 % of test).
+MODES["e14"] = {**_BASE, "EPOCHS": 30, "MAX_HOURS": 2.0, "EVAL_EVERY": 2, "NO_TOPOLOGY": True, "LINE_WEIGHT": 1.0}
+MODES["e15"] = {**_BASE, "EPOCHS": 30, "MAX_HOURS": 2.0, "EVAL_EVERY": 2, "NO_TOPOLOGY": True, "NO_CITY_WEIGHTS": True}
+# E16 (10 Dec): E12 (DINOv3 ViT-L/16 SAT, 256 px, encoder lr x 0.1) with an ImageNet ResNet-34 full-resolution branch for
+# the 1/2 and 1/4 skips; 14 epochs (E12's best epoch was 14 of 20).
+MODES["e16"] = {**MODES["e12"], "EPOCHS": 14, "ENCODER": "dinov3_vitl16_sat_r34", "MAX_HOURS": 2.2}
+EXP_KERNELS = {m: f"{OWNER}/hotosm-roadseg-{m}" for m in ("e14", "e15", "e16")}
 
 CELLS = [
     ("markdown", """# HOTOSM road segmentation: train fold 0 (D2) and predict
@@ -79,6 +89,10 @@ NO_TOPOLOGY = {NO_TOPOLOGY}  # True: F1 only during training; approximate APLS/T
 INPUT_SCALE = {INPUT_SCALE}  # E11: tile enlarged xN (bilinear) before the network, logits back to 256 (1 = off)
 ORIENT_WEIGHT = {ORIENT_WEIGHT}  # E09: weight of the road-orientation head loss (0 = off); masks only at inference
 EXTRA_PER_BATCH = {EXTRA_PER_BATCH}  # E10: SpaceNet tiles in every batch of BATCH_SIZE (0 = off)
+LINE_WEIGHT = {LINE_WEIGHT}  # E14: weight of the soft centre-line head (0 = off)
+LINE_SIGMA = {LINE_SIGMA}  # E14: sigma (px) of the centre-line target
+LINE_MIX = {LINE_MIX}  # E14: inference map = mix x band + (1 - mix) x line
+NO_CITY_WEIGHTS = {NO_CITY_WEIGHTS}  # E15: True = uniform sampling (D6 city weights off)
 FOLD = 0
 BATCH_SIZE = 16
 LR = {LR}
@@ -142,7 +156,7 @@ else:
     import timm
     from roadseg.model import CONVNEXT_TIMM_TAG, DINOV2_TIMM_NAME, DINOV3_SAT_TAG, build_model
     tag = {"dinov2_vits14": DINOV2_TIMM_NAME, "convnext_small": CONVNEXT_TIMM_TAG,
-           "dinov3_vitl16_sat": DINOV3_SAT_TAG}[ENCODER]
+           "dinov3_vitl16_sat": DINOV3_SAT_TAG, "dinov3_vitl16_sat_r34": DINOV3_SAT_TAG}[ENCODER]
     if "dinov3" in ENCODER:  # D7 condition (a): download without any token; keep the licence with the outputs
         for k in [k for k in os.environ if "HF_TOKEN" in k or ("HUGGING" in k and "TOKEN" in k)]:
             os.environ.pop(k)
@@ -202,7 +216,9 @@ run([sys.executable, "-m", "roadseg.train", "--data-dir", DATA_DIR, "--train-csv
      "--limit-train", str(LIMIT_TRAIN), "--limit-val", str(LIMIT_VAL),
      "--encoder", ENCODER, "--encoder-lr-mult", str(ENCODER_LR_MULT), "--max-hours", str(MAX_HOURS),
      "--vit-input", str(VIT_INPUT), "--eval-every", str(EVAL_EVERY), "--orientation-weight", str(ORIENT_WEIGHT),
-     "--input-scale", str(INPUT_SCALE)]
+     "--input-scale", str(INPUT_SCALE), "--line-weight", str(LINE_WEIGHT), "--line-sigma", str(LINE_SIGMA),
+     "--line-mix", str(LINE_MIX)]
+    + (["--no-city-weights"] if NO_CITY_WEIGHTS else [])
     + (["--no-topology-report"] if NO_TOPOLOGY else [])
     + (["--save-val-probs", "/kaggle/working/val_probs.npz"] if SAVE_PROBS else []) + EXTRA_ARGS)
 """),
@@ -436,24 +452,32 @@ FOLDS_MODES = {
     "folds_convnext": {"ENCODER": "convnext_small", "BUDGET_HOURS": 8.0, "ENCODER_LR_MULT": 1.0},
     # DINOv2 folds (Pablo, 7 Dec, after E06 was adopted): E06 v5 settings, 448 px, encoder lr x 0.1.
     "folds_dinov2": {"ENCODER": "dinov2_vits14", "BUDGET_HOURS": 9.0, "ENCODER_LR_MULT": 0.1},
+    # E12 folds (Pablo, 10 Dec, if E12 passes its rule): DINOv3 ViT-L/16 SAT at 256 px, encoder lr x 0.1, 14 epochs
+    # (E12's best epoch was 14 of 20: ~30 % less GPU), two kernels in parallel, two folds each (~1.6 h per fold).
+    "folds_dinov3_a": {"ENCODER": "dinov3_vitl16_sat", "BUDGET_HOURS": 4.0, "ENCODER_LR_MULT": 0.1, "FOLDS": [1, 2],
+                       "EPOCHS": 14, "VIT_INPUT": 256},
+    "folds_dinov3_b": {"ENCODER": "dinov3_vitl16_sat", "BUDGET_HOURS": 4.0, "ENCODER_LR_MULT": 0.1, "FOLDS": [3, 4],
+                       "EPOCHS": 14, "VIT_INPUT": 256},
 }
+_FOLDS_DEFAULTS = {"FOLDS": [1, 2, 3, 4], "EPOCHS": 30, "VIT_INPUT": 448}
+FOLDS_MODES = {k: {**_FOLDS_DEFAULTS, **v} for k, v in FOLDS_MODES.items()}
 FOLDS_KERNELS = {m: f"{OWNER}/hotosm-roadseg-{m.replace('_', '-')}" for m in FOLDS_MODES}
 FOLDS_CELLS = [
     ("markdown", """# HOTOSM road segmentation: folds 1-4 ({ENCODER})
 
-Same settings as E07 (fold 0): 30 epochs, validation every 2 epochs and the last (F1 only; APLS/TOPO
+Same settings as the fold-0 run: {EPOCHS} epochs, validation every 2 epochs and the last (F1 only; APLS/TOPO
 offline), checkpoint by F1, float16 validation and test probabilities saved per fold in
 `/kaggle/working/fold<k>/`. Folds run one after another; the time budget ({BUDGET_HOURS} h) is shared
 among the folds still to run and enforced by the training guard after epoch 4. Code: dataset `{src}`."""),
     ("code", """MODE = "{mode}"
-FOLDS = [1, 2, 3, 4]
+FOLDS = {FOLDS}
 ENCODER = "{ENCODER}"
 BUDGET_HOURS = {BUDGET_HOURS}  # whole kernel, all folds; each fold gets (time left) / (folds left)
-EPOCHS = 30
+EPOCHS = {EPOCHS}
 EVAL_EVERY = 2
 SELECT_BY = "f1"
 ENCODER_LR_MULT = {ENCODER_LR_MULT}  # encoder lr = LR * this (0.1 for DINOv2, as E06)
-VIT_INPUT = 448  # DINOv2 only (E06: 448)
+VIT_INPUT = {VIT_INPUT}  # ViT encoders only (E06 DINOv2: 448; E12 DINOv3: 256)
 BATCH_SIZE = 16
 LR = 0.0003
 WORKERS = 4
@@ -682,6 +706,8 @@ def main():
         out, code_file, kernel = os.path.join(HERE, "notebook_e11"), "hotosm_train.ipynb", E11_KERNEL
     elif a.mode == "e12":
         out, code_file, kernel = os.path.join(HERE, "notebook_e12"), "hotosm_train.ipynb", E12_KERNEL
+    elif a.mode in EXP_KERNELS:
+        out, code_file, kernel = os.path.join(HERE, f"notebook_{a.mode}"), "hotosm_train.ipynb", EXP_KERNELS[a.mode]
     elif a.mode == "e12_b":
         out, code_file, kernel = os.path.join(HERE, "notebook_e12_b"), "hotosm_train.ipynb", E12B_KERNEL
     elif a.mode in TTA_MODES:

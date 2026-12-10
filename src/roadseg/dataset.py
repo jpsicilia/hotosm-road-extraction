@@ -9,7 +9,7 @@ from PIL import Image
 from torch.utils.data import Dataset, WeightedRandomSampler
 
 from .config import BAND_WIDTH_PX, CITY_SAMPLING_WEIGHT, TILE_SIZE, city_of
-from .geometry import band_mask, orientation_map, parse_wkt
+from .geometry import band_mask, centreline_map, orientation_map, parse_wkt
 
 IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
@@ -72,12 +72,13 @@ class TileDataset(Dataset):
     augment: D6 augmentations (random dihedral transform applied to image and mask, colour jitter).
     orientation_classes: E09, also yield `orient` (H, W) int64 road orientation classes (0 = off),
     computed from the transformed polyline so that augmentation keeps directions right.
+    line_sigma > 0: E14, also yield `line` (1, H, W) float32 soft centre line (Gaussian of the distance, sigma px).
     """
 
     def __init__(self, data_dir: str, ids: list[str], mpps: dict[str, float],
                  labels: dict[str, str] | None = None, augment: bool = False,
                  band_width: float = BAND_WIDTH_PX, seed: int = 0, cache_masks: bool = True,
-                 orientation_classes: int = 0):
+                 orientation_classes: int = 0, line_sigma: float = 0.0):
         self.data_dir = data_dir
         self.ids = list(ids)
         self.mpps = mpps
@@ -88,6 +89,8 @@ class TileDataset(Dataset):
         self._masks: dict[str, np.ndarray] = {}
         self.cache_masks = cache_masks
         self.orientation_classes = orientation_classes
+        self.line_sigma = line_sigma
+        self._lines: dict[str, np.ndarray] = {}
 
     def __len__(self) -> int:
         return len(self.ids)
@@ -104,6 +107,13 @@ class TileDataset(Dataset):
         tile_id = self.ids[i]
         image = load_image(self.data_dir, tile_id)
         mask = self.mask(tile_id) if self.labels is not None else None
+        line = None
+        if mask is not None and self.line_sigma > 0:
+            line = self._lines.get(tile_id)
+            if line is None:
+                line = centreline_map(parse_wkt(self.labels[tile_id]), self.line_sigma, TILE_SIZE)
+                if self.cache_masks:
+                    self._lines[tile_id] = line
         k = 0
         if self.augment:
             # Seeded from torch so that DataLoader workers (seeded by torch) stay reproducible.
@@ -112,11 +122,15 @@ class TileDataset(Dataset):
             image = dihedral(image, k)
             if mask is not None:
                 mask = dihedral(mask, k)
+            if line is not None:
+                line = dihedral(line, k)
             image = colour_jitter(image, rng)
         out = {"image": torch.from_numpy(normalise(np.ascontiguousarray(image))),
                "id": tile_id, "mpp": float(self.mpps[tile_id])}
         if mask is not None:
             out["mask"] = torch.from_numpy(np.ascontiguousarray(mask, dtype=np.float32)[None])
+            if line is not None:
+                out["line"] = torch.from_numpy(np.ascontiguousarray(line, dtype=np.float32)[None])
             if self.orientation_classes:
                 geom = dihedral_geometry(parse_wkt(self.labels[tile_id]), k)
                 out["orient"] = torch.from_numpy(orientation_map(geom, self.band_width, TILE_SIZE,
@@ -125,9 +139,9 @@ class TileDataset(Dataset):
 
 
 def city_sampler(ids: list[str], mpps: dict[str, float], num_samples: int | None = None,
-                 weights: dict[str, float] = CITY_SAMPLING_WEIGHT, seed: int = 0) -> WeightedRandomSampler:
-    """D6: sample tiles with replacement, weighted by city."""
-    w = torch.tensor([weights[city_of(mpps[i])] for i in ids], dtype=torch.double)
+                 weights: dict[str, float] | None = CITY_SAMPLING_WEIGHT, seed: int = 0) -> WeightedRandomSampler:
+    """D6: sample tiles with replacement, weighted by city. weights=None: uniform (E15, D6 off)."""
+    w = torch.tensor([1.0 if weights is None else weights[city_of(mpps[i])] for i in ids], dtype=torch.double)
     g = torch.Generator().manual_seed(seed)
     return WeightedRandomSampler(w, num_samples or len(ids), replacement=True, generator=g)
 

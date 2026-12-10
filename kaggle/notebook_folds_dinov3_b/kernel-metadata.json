@@ -1,0 +1,18 @@
+{
+ "id": "pablosicilia/hotosm-roadseg-folds-dinov3-b",
+ "title": "hotosm-roadseg-folds-dinov3-b",
+ "code_file": "hotosm_folds.ipynb",
+ "language": "python",
+ "kernel_type": "notebook",
+ "is_private": true,
+ "enable_gpu": true,
+ "enable_tpu": false,
+ "enable_internet": true,
+ "dataset_sources": [
+  "pablosicilia/road-extrension-data-train",
+  "pablosicilia/road-extension-data-test",
+  "pablosicilia/hotosm-roadseg-src"
+ ],
+ "competition_sources": [],
+ "kernel_sources": []
+}

@@ -56,7 +56,8 @@ def load_checked(spec: ModelSpec) -> tuple[torch.nn.Module, dict]:
     if found != expected:
         raise ValueError(f"{spec.checkpoint}: checkpoint is {found}, expected {expected}")
     model = build_model(pretrained=False, encoder=found["encoder"], vit_input=ck.get("vit_input") or 448,
-                        orientation_classes=ck.get("orientation_classes", 0), input_scale=ck.get("input_scale", 1))
+                        orientation_classes=ck.get("orientation_classes", 0), input_scale=ck.get("input_scale", 1),
+                        line_head=ck.get("line_head", False), line_mix=ck.get("line_mix", 0.5))
     model.load_state_dict(ck["model"])
     return model, found
 

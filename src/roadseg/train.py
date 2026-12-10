@@ -20,7 +20,7 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
-from .config import SEED
+from .config import CITY_SAMPLING_WEIGHT, SEED
 from .cv import load_folds, split
 from .dataset import MixedBatchSampler, TileDataset, city_sampler
 from .geometry import ORIENT_IGNORE
@@ -90,10 +90,12 @@ def orientation_loss(logits: torch.Tensor, target: torch.Tensor) -> torch.Tensor
 
 
 def train_one_epoch(model, loader, optimizer, loss_fn, device, scaler=None, scheduler=None,
-                    log_every: int = 0, epoch: int = 0, orientation_weight: float = 0.0) -> float:
+                    log_every: int = 0, epoch: int = 0, orientation_weight: float = 0.0,
+                    line_weight: float = 0.0) -> float:
     """One pass over `loader`; with log_every > 0, print loss and seconds per iteration every N batches.
 
     orientation_weight > 0 (E09): total loss = mask loss + weight x orientation cross-entropy.
+    line_weight > 0 (E14): total loss = mask loss + weight x BCE of the line head against the soft centre line.
     """
     model.train()
     total, n = 0.0, 0
@@ -104,7 +106,12 @@ def train_one_epoch(model, loader, optimizer, loss_fn, device, scaler=None, sche
         y = batch["mask"].to(device, non_blocking=True)
         optimizer.zero_grad(set_to_none=True)
         with torch.autocast(device_type="cuda", enabled=scaler is not None):
-            if orientation_weight:
+            if line_weight:
+                band_logits, line_logits = model(x, with_line=True)
+                line = batch["line"].to(device, non_blocking=True)
+                loss = loss_fn(band_logits, y) + line_weight * F.binary_cross_entropy_with_logits(
+                    line_logits.float(), line)
+            elif orientation_weight:
                 mask_logits, orient_logits = model(x, with_orientation=True)
                 orient = batch["orient"].to(device, non_blocking=True)
                 loss = loss_fn(mask_logits, y) + orientation_weight * orientation_loss(orient_logits, orient)
@@ -192,6 +199,12 @@ def main(argv=None):
                     help="E09: weight of the road-orientation cross-entropy (second decoder head); 0 = off")
     ap.add_argument("--orientation-classes", type=int, default=36,
                     help="E09: orientation bins over 0-180 degrees (36 -> 5 degrees)")
+    ap.add_argument("--line-weight", type=float, default=0.0,
+                    help="E14: weight of the soft centre-line head (second output); 0 = off")
+    ap.add_argument("--line-sigma", type=float, default=1.0, help="E14: Gaussian sigma (px) of the centre-line target")
+    ap.add_argument("--line-mix", type=float, default=0.5,
+                    help="E14: inference map = mix x band + (1 - mix) x line probabilities")
+    ap.add_argument("--no-city-weights", action="store_true", help="E15: uniform sampling (D6 city weights off)")
     ap.add_argument("--extra-data-dir", default=None, help="E10: folder with images/<ID>.png of external tiles")
     ap.add_argument("--extra-csv", default=None, help="E10: external tiles (ID, geometry, metres_per_pixel)")
     ap.add_argument("--extra-per-batch", type=int, default=0,
@@ -215,7 +228,13 @@ def main(argv=None):
           f"select by {key}", flush=True)
 
     n_orient = a.orientation_classes if a.orientation_weight else 0
-    train_ds = TileDataset(a.data_dir, train_ids, mpps, labels, augment=True, orientation_classes=n_orient)
+    if a.line_weight and n_orient:
+        raise SystemExit("--line-weight and --orientation-weight cannot be combined")
+    city_w = None if a.no_city_weights else CITY_SAMPLING_WEIGHT
+    print(f"city sampling weights: {city_w or 'uniform (D6 off)'} | line head: "
+          f"{f'weight {a.line_weight}, sigma {a.line_sigma}, mix {a.line_mix}' if a.line_weight else 'off'}", flush=True)
+    train_ds = TileDataset(a.data_dir, train_ids, mpps, labels, augment=True, orientation_classes=n_orient,
+                           line_sigma=a.line_sigma if a.line_weight else 0.0)
     val_ds = TileDataset(a.data_dir, val_ids, mpps, labels, augment=False)
     g = torch.Generator().manual_seed(a.seed)
     if a.extra_per_batch:
@@ -225,7 +244,8 @@ def main(argv=None):
         extra_ds = TileDataset(a.extra_data_dir, extra["ID"].tolist(), dict(zip(extra["ID"], extra["metres_per_pixel"])),
                                dict(zip(extra["ID"], extra["geometry"])), augment=True)
         num_batches = len(train_ids) // a.batch_size  # as without extras: same iterations per epoch
-        main = city_sampler(train_ids, mpps, num_samples=num_batches * (a.batch_size - a.extra_per_batch), seed=a.seed)
+        main = city_sampler(train_ids, mpps, num_samples=num_batches * (a.batch_size - a.extra_per_batch),
+                            weights=city_w, seed=a.seed)
         batches = MixedBatchSampler(main, len(train_ds), len(extra_ds), a.batch_size, a.extra_per_batch,
                                     num_batches, seed=a.seed)
         print(f"extra tiles: {len(extra_ds)} from {a.extra_csv} | {a.extra_per_batch} of {a.batch_size} per batch, "
@@ -235,14 +255,15 @@ def main(argv=None):
                                   worker_init_fn=_worker_init, generator=g, persistent_workers=a.workers > 0)
     else:
         train_loader = DataLoader(train_ds, batch_size=a.batch_size,
-                                  sampler=city_sampler(train_ids, mpps, seed=a.seed),
+                                  sampler=city_sampler(train_ids, mpps, weights=city_w, seed=a.seed),
                                   num_workers=a.workers, pin_memory=device == "cuda", drop_last=True,
                                   worker_init_fn=_worker_init, generator=g, persistent_workers=a.workers > 0)
     val_loader = DataLoader(val_ds, batch_size=a.batch_size * 2, shuffle=False, num_workers=a.workers)
 
     model = build_model(pretrained=True, weights_path=a.weights_path, encoder=a.encoder,
                         vit_input=a.vit_input, orientation_classes=n_orient,
-                        input_scale=a.input_scale).to(device)
+                        input_scale=a.input_scale, line_head=bool(a.line_weight),
+                        line_mix=a.line_mix).to(device)
     if a.encoder_lr_mult == 1.0:
         groups, max_lr = [{"params": list(model.parameters())}], a.lr
     else:
@@ -263,7 +284,8 @@ def main(argv=None):
     for epoch in range(1, a.epochs + 1):
         t0 = time.time()
         loss = train_one_epoch(model, train_loader, optimizer, loss_fn, device, scaler, scheduler,
-                               log_every=a.log_every, epoch=epoch, orientation_weight=a.orientation_weight)
+                               log_every=a.log_every, epoch=epoch, orientation_weight=a.orientation_weight,
+                               line_weight=a.line_weight)
         rec = {"epoch": epoch, "train_loss": loss, "seconds": None, "train_seconds": time.time() - t0,
                "val_seconds": 0.0}
         if epoch in eval_epochs:
@@ -278,7 +300,8 @@ def main(argv=None):
                 best = {**top, "epoch": epoch}
                 torch.save({"model": model.state_dict(), "threshold": top["threshold"], "encoder": a.encoder,
                             "vit_input": a.vit_input, "orientation_classes": n_orient,
-                            "input_scale": a.input_scale, "select_by": a.select_by, "epoch": epoch, "fold": a.fold, "seed": a.seed},
+                            "input_scale": a.input_scale, "line_head": bool(a.line_weight), "line_mix": a.line_mix,
+                            "select_by": a.select_by, "epoch": epoch, "fold": a.fold, "seed": a.seed},
                            os.path.join(a.out, "best.pt"))
         rec["seconds"] = time.time() - t0
         history.append(rec)
@@ -306,7 +329,8 @@ def main(argv=None):
                                  f"Reduce epochs or input size and relaunch.")
     torch.save({"model": model.state_dict(), "threshold": best["threshold"] if best else 0.5,
                 "encoder": a.encoder, "vit_input": a.vit_input, "orientation_classes": n_orient,
-                "input_scale": a.input_scale, "select_by": a.select_by, "epoch": a.epochs, "fold": a.fold, "seed": a.seed}, os.path.join(a.out, "last.pt"))
+                "input_scale": a.input_scale, "line_head": bool(a.line_weight), "line_mix": a.line_mix,
+                "select_by": a.select_by, "epoch": a.epochs, "fold": a.fold, "seed": a.seed}, os.path.join(a.out, "last.pt"))
     print("best", json.dumps(best))
     if a.save_val_probs and best is not None:
         ckpt = torch.load(os.path.join(a.out, "best.pt"), map_location=device, weights_only=True)
@@ -318,6 +342,18 @@ def main(argv=None):
             probs += list(p)
         save_probs(a.save_val_probs, ids, tile_mpps, probs)
         print(f"Wrote {a.save_val_probs}: {len(ids)} validation tiles (best epoch {ckpt['epoch']})")
+        if a.line_weight:  # E14: also each head alone, to choose the mix offline
+            for name, mix in (("band", 1.0), ("line", 0.0)):
+                model.mix = mix
+                out = a.save_val_probs.replace(".npz", f"_{name}.npz")
+                ids2, m2, p2 = [], [], []
+                for b_ids, b_mpps, p in predict_probs(model, val_loader, device):
+                    ids2 += b_ids
+                    m2 += b_mpps
+                    p2 += list(p)
+                save_probs(out, ids2, m2, p2)
+                print(f"Wrote {out} (mix {mix})")
+            model.mix = a.line_mix
 
 
 if __name__ == "__main__":

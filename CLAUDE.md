@@ -295,6 +295,15 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   beats E04 under the same protocol by >= 0.003.** ~1 h GPU.
 - **E15** (criterion fixed 10 Dec BEFORE running): ResNet-34 fold 0 as E04 without city sampling weights (D6 off; Freetown
   is 92 % of test). **Adopted if fold-0 V1 beats E04 by >= 0.003** (same protocol as E14). ~1 h GPU.
+- **E16** (criterion fixed 10 Dec BEFORE running; Pablo: "haz lo mejor"): E12 with the 1/2 and 1/4 skips from an ImageNet
+  ResNet-34 (torchvision, BSD-3) instead of two shallow random conv blocks (`--encoder dinov3_vitl16_sat_r34`). Note: our
+  DINOv2/DINOv3 model ALREADY had a shallow full-resolution CNN branch (stem at 1/1, 1/2, 1/4), so idea (a) of the public
+  notebook was partly in E12. 14 epochs, guard 2.2 h, kernel `hotosm-roadseg-e16` (`--mode e16`). **Adopted if fold-0 V1
+  (no TTA, max < 0.4 rule, best thr in 0.03-0.30) beats E12 under the same protocol by >= 0.003.**
+- **Prepared 10 Dec (code ready, tested on CPU: 134 tests + smoke training of E14/E15 + TTA reload of an E14 checkpoint):**
+  kernels `hotosm-roadseg-e14`, `-e15`, `-e16` and E12 folds `hotosm-roadseg-folds-dinov3-a` (folds 1-2) and `-b`
+  (folds 3-4), 14 epochs each (Pablo approved 14 instead of 20, 10 Dec), budget 4 h per kernel. E14 also saves
+  `val_probs_band.npz` / `val_probs_line.npz` to choose the mix offline. Code dataset must be re-uploaded before launching.
 - **First validation at epoch 4 by default (Pablo, 9 Dec) for every future run**: `roadseg.train --first-eval-epoch`
   (default 4; 1 = old behaviour; the last epoch always validates). Reason: the epoch-2 validation took 923-1,433 s.
 - **Submission rule: without TTA threshold 0.05** (Pablo, 7 Dec: low thresholds beat the local optimum twice on public);

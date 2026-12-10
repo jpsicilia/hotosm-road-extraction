@@ -190,7 +190,8 @@ def main(argv=None):
     model = build_model(pretrained=False, encoder=ckpt.get("encoder", "resnet34"),
                         vit_input=ckpt.get("vit_input", 448),
                         orientation_classes=ckpt.get("orientation_classes", 0),
-                        input_scale=ckpt.get("input_scale", 1))
+                        input_scale=ckpt.get("input_scale", 1), line_head=ckpt.get("line_head", False),
+                        line_mix=ckpt.get("line_mix", 0.5))
     model.load_state_dict(ckpt["model"])
     model.to(device)
     threshold = a.threshold if a.threshold is not None else ckpt["threshold"]

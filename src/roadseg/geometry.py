@@ -105,6 +105,16 @@ def orientation_map(geom, width: float = 5.0, size: int = TILE_SIZE, n_classes: 
     return cls
 
 
+def centreline_map(geom, sigma: float = 1.0, size: int = TILE_SIZE) -> np.ndarray:
+    """E14: float32 (size, size) soft centre line, exp(-d^2 / (2 sigma^2)) of the distance d from each pixel centre
+    to the polyline(s) (1 on the line, ~0 beyond 4 sigma). Same pixel-centre convention as band_mask."""
+    d = distance_map(geom, size, max_dist=4.0 * sigma)
+    out = np.zeros((size, size), np.float32)
+    ok = np.isfinite(d)
+    out[ok] = np.exp(-(d[ok] ** 2) / (2.0 * sigma * sigma))
+    return out
+
+
 def band_mask(geom, width: float = 5.0, size: int = TILE_SIZE) -> np.ndarray:
     """Binary uint8 mask of pixels whose centre lies within width/2 of a centreline.
 
