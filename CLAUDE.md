@@ -226,6 +226,27 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   saved; kernel `hotosm-roadseg-e12` (`--mode e12`). **Rule: with TTA on fold 0, trio + E12 (equal weights) must beat
   the fold-0 TTA trio by >= 0.003 on the plateau 0.15-0.20** (trio fold-0 TTA: 0.5206 / 0.5210 / 0.5201 at
   0.15 / 0.175 / 0.20). Needs a fold-0 TTA kernel after training (~0.3 h). Estimate ~2.4 h (benchmark 8 Dec).
+- **Local metric is V1 from 10 Dec (Pablo)**: a tile with empty truth AND empty prediction scores 1 in APLS and TOPO
+  (`scripts/diagnose_empty.py`, convention V1; V0 = the old one, such tiles skipped). Reason: V1 matches the public LB
+  (g 0.5589 vs public 0.5542, f 0.5539 vs 0.5540, ResNet thr 0.05 0.5240 vs 0.5045) while V0 did not (0.5153 / 0.5124 /
+  0.4775). **Every +0.003 rule is measured in V1 from now on.** Earlier combined~ figures in this file are V0.
+- **Diagnosis 10 Dec (OOF TTA trio, thr 0.15, `outputs/diag_empty/`)**: groups truth/pred EE 1,389, EN 330, NE 476, NN 5,051;
+  V1 oracles EN +0.026, NE +0.048. Format checked: empty tiles written as `MULTILINESTRING EMPTY` (as Train.csv and
+  the starter). **Adopted: tile empty if its max probability < 0.4** (V1 +0.0064 at 0.15; V0 +0.0027). Component length
+  filters and min predicted length: < +0.003. **Mosaic vectorisation discarded** (OOF label mosaics: V1 +0.0010 to +0.0015;
+  `scripts/mosaic_vectorize.py`); test mosaics from image edges (`scripts/edge_mosaic.py`; train check recall 0.897,
+  precision 1.0): 53 mosaics, 98.3 % of test tiles with a neighbour; **not used** (neighbouring test images rule).
+- **Submission i** (10 Dec, not uploaded): the 5 members of h + empty if max prob < 0.4, thr 0.15 (best V1 on fold 0 five,
+  0.5742; 0.10-0.20: 0.5727/0.5734/0.5742/0.5739/0.5737), `outputs/sub_i_5m_tta_t015_pmax04/submission.csv`, validated,
+  1,402 test tiles emptied by the rule, roads in 69.2 % of tiles.
+- **E13** (criterion fixed 10 Dec BEFORE running, CPU): tile classifier empty / roads (logistic regression or depth-3 tree)
+  on trio TTA OOF features (max, mean, p90, p99, vectorised length at 0.05/0.10/0.15/0.20, max per encoder), trained and
+  evaluated out-of-fold on the 5 folds with model / cut-off / t_low chosen inside each outer fold; tiles classified "roads"
+  but empty at the normal threshold retried at t_low 0.03-0.10. **Adopted if V1 beats the simple max < 0.4 rule by >= 0.003.**
+  `scripts/e13_empty_classifier.py`, outputs `outputs/e13/`.
+  **E13 result (10 Dec): not adopted.** Nested OOF V1 vs simple rule at 0.10/0.125/0.15/0.175/0.20: 0.5645/0.5652/0.5654/
+  0.5652/0.5650 vs 0.5647/0.5654/0.5653/0.5651/0.5644 (max +0.0006). OOF AUC logreg 0.940, tree 0.938, max prob alone
+  0.940: the extra features add nothing over the max. Retrying at a lower threshold was never chosen inside the folds.
 - **First validation at epoch 4 by default (Pablo, 9 Dec) for every future run**: `roadseg.train --first-eval-epoch`
   (default 4; 1 = old behaviour; the last epoch always validates). Reason: the epoch-2 validation took 923-1,433 s.
 - **Submission rule: without TTA threshold 0.05** (Pablo, 7 Dec: low thresholds beat the local optimum twice on public);
