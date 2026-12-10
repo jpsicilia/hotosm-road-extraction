@@ -186,6 +186,18 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   E04+E06+E07 0.5067 (-0.0001); at best thr 0.25: 0.5105 vs 0.5090 (+0.0015): **not adopted** (both branches fail).
   F1 at 0.05 Freetown/Nairobi/Stellenbosch 0.478/0.526/0.585 (E04 0.475/0.504/0.565). Outputs `outputs/e11/`,
   `outputs/ens_e06_e07_e11/`. GPU quota API 9 Dec ~14:35: timeUsed 7,969 s (counter still reset vs 8 Dec, unexplained).
+- **Offline analysis 9 Dec (no GPU; rule: change only if +0.003):**
+  - Fold 0, no TTA, 5 members E04+E06+E07+E10+E11 equal weights (`outputs/ens5_fold0/`) vs trio E04+E06+E07: at thr 0.05
+    **0.5046 vs 0.5067 (-0.0021)**; best 0.5162 at thr 0.20 vs trio best 0.5090 at 0.25 (+0.0072, but a spike: 0.5112 at
+    0.15, 0.5135 at 0.25). For test it would need E10/E11 on folds 1-4 (~15 h GPU) or fold-0-only members.
+  - OOF TTA trio, post-processing grid (thr 0.10-0.20 x gaps 0/2/4/6 m x spurs 0/2/4 m, `outputs/oof/postproc_rcd_5f_tta.csv`):
+    best 0.5156 (thr 0.175, gaps 6, spurs 0) vs 0.5153: **+0.0003, post-processing stays off.**
+  - OOF TTA trio, weights (0.1 grid + exact equal, thr 0.10/0.125/0.15/0.175/0.20, `outputs/oof/weights_tta_t010_t020.csv`):
+    best R/C/D 0.3/0.3/0.4 at 0.15 = 0.5164 vs 0.5153: **+0.0011, equal weights stay.** Equal weights by threshold:
+    0.5124 / 0.5143 / 0.5153 / 0.5156 / 0.5152.
+  - DINOv3 ViT-L/16 256 px fold 0 cost (estimate from the 8 Dec benchmark, NOT prepared): 30 epochs x 360 s train
+    (3.00 h) + 14 validations x 69 s (0.27 h) + final prediction 0.04 h + 8-way test TTA 4,548 x 0.021 s x 8 (0.21 h)
+    + setup ~0.17 h = **~3.7 h** (3.8 h with val TTA; range ~3.4-4.1 h). Only if organisers approve the licence.
 - **First validation at epoch 4 by default (Pablo, 9 Dec) for every future run**: `roadseg.train --first-eval-epoch`
   (default 4; 1 = old behaviour; the last epoch always validates). Reason: the epoch-2 validation took 923-1,433 s.
 - **Submission rule (Pablo, 7 Dec): threshold 0.05** (low thresholds beat the local optimum twice on public).
