@@ -225,7 +225,12 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   (16 x 16 tokens), fold 0, 20 epochs, encoder lr x 0.1, validation from epoch 4 every 2, guard 2.8 h, val/test probs
   saved; kernel `hotosm-roadseg-e12` (`--mode e12`). **Rule: with TTA on fold 0, trio + E12 (equal weights) must beat
   the fold-0 TTA trio by >= 0.003 on the plateau 0.15-0.20** (trio fold-0 TTA: 0.5206 / 0.5210 / 0.5201 at
-  0.15 / 0.175 / 0.20). Needs a fold-0 TTA kernel after training (~0.3 h). Estimate ~2.4 h (benchmark 8 Dec).
+  0.15 / 0.175 / 0.20).
+  **Measured in V1 (Pablo, 10 Dec).** Fold-0 TTA trio in V1 at 0.15 / 0.175 / 0.20: 0.5649 / 0.5663 / 0.5659 without
+  the max < 0.4 rule, 0.5727 / 0.5726 / 0.5723 with it (`outputs/fold0_tta/v1_trio/`); compared with the rule on both
+  sides (it is adopted), both reported. v1 of `hotosm-roadseg-e12` was cancelled by Pablo while queued (08:18-09:01, no
+  GPU used); relaunched unchanged as kernel **`hotosm-roadseg-e12-b`** (`--mode e12_b`, code dataset as b6b313f), pushed
+  10 Dec 09:10. Needs a fold-0 TTA kernel after training (~0.3 h). Estimate ~2.4 h (benchmark 8 Dec).
 - **Local metric is V1 from 10 Dec (Pablo)**: a tile with empty truth AND empty prediction scores 1 in APLS and TOPO
   (`scripts/diagnose_empty.py`, convention V1; V0 = the old one, such tiles skipped). Reason: V1 matches the public LB
   (g 0.5589 vs public 0.5542, f 0.5539 vs 0.5540, ResNet thr 0.05 0.5240 vs 0.5045) while V0 did not (0.5153 / 0.5124 /
@@ -239,6 +244,7 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
 - **Submission i** (10 Dec, not uploaded): the 5 members of h + empty if max prob < 0.4, thr 0.15 (best V1 on fold 0 five,
   0.5742; 0.10-0.20: 0.5727/0.5734/0.5742/0.5739/0.5737), `outputs/sub_i_5m_tta_t015_pmax04/submission.csv`, validated,
   1,402 test tiles emptied by the rule, roads in 69.2 % of tiles.
+  **Public (Pablo, 10 Dec): i = 0.56038, +0.0054 over h; V1 had predicted +0.0064 for the rule: V1 validated.**
 - **E13** (criterion fixed 10 Dec BEFORE running, CPU): tile classifier empty / roads (logistic regression or depth-3 tree)
   on trio TTA OOF features (max, mean, p90, p99, vectorised length at 0.05/0.10/0.15/0.20, max per encoder), trained and
   evaluated out-of-fold on the 5 folds with model / cut-off / t_low chosen inside each outer fold; tiles classified "roads"

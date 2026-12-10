@@ -1,0 +1,18 @@
+{
+ "id": "pablosicilia/hotosm-roadseg-e12-b",
+ "title": "hotosm-roadseg-e12-b",
+ "code_file": "hotosm_train.ipynb",
+ "language": "python",
+ "kernel_type": "notebook",
+ "is_private": true,
+ "enable_gpu": true,
+ "enable_tpu": false,
+ "enable_internet": true,
+ "dataset_sources": [
+  "pablosicilia/road-extrension-data-train",
+  "pablosicilia/road-extension-data-test",
+  "pablosicilia/hotosm-roadseg-src"
+ ],
+ "competition_sources": [],
+ "kernel_sources": []
+}

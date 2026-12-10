@@ -52,6 +52,7 @@ MODES = {
     # Pablo's budget: launch only if <= 2 h; estimate ~2.0 h (1.6-2.8 h), so the guard enforces it at epoch 4.
     "e11": {**_BASE, "EPOCHS": 30, "MAX_HOURS": 2.0, "EVAL_EVERY": 2, "NO_TOPOLOGY": True, "INPUT_SCALE": 2},
 }
+MODES["e12_b"] = MODES["e12"]  # E12 relaunched unchanged in its own kernel
 
 CELLS = [
     ("markdown", """# HOTOSM road segmentation: train fold 0 (D2) and predict
@@ -252,6 +253,7 @@ ORIENT_KERNEL = f"{OWNER}/hotosm-roadseg-orient"
 E10_KERNEL = f"{OWNER}/hotosm-roadseg-e10"
 E11_KERNEL = f"{OWNER}/hotosm-roadseg-e11"
 E12_KERNEL = f"{OWNER}/hotosm-roadseg-e12"
+E12B_KERNEL = f"{OWNER}/hotosm-roadseg-e12-b"  # E12 relaunched (10 Dec): hotosm-roadseg-e12 v1 cancelled while queued
 SPACENET_KERNEL = f"{OWNER}/hotosm-roadseg-spacenet"  # CPU only: SpaceNet 3 tiles for E10
 SPACENET_VERSION = 1  # pinned version of the CPU kernel output that E10 reads (checked overlays)
 SPACENET_CELLS = [
@@ -675,6 +677,8 @@ def main():
         out, code_file, kernel = os.path.join(HERE, "notebook_e11"), "hotosm_train.ipynb", E11_KERNEL
     elif a.mode == "e12":
         out, code_file, kernel = os.path.join(HERE, "notebook_e12"), "hotosm_train.ipynb", E12_KERNEL
+    elif a.mode == "e12_b":
+        out, code_file, kernel = os.path.join(HERE, "notebook_e12_b"), "hotosm_train.ipynb", E12B_KERNEL
     elif a.mode in TTA_MODES:
         out, code_file, kernel = os.path.join(HERE, f"notebook_{a.mode}"), "hotosm_tta.ipynb", TTA_KERNELS[a.mode]
     elif a.mode == "dinov2":
