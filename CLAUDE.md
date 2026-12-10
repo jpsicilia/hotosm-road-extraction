@@ -156,8 +156,8 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   **R+C+D 0.5015 -> 0.5046: meets the rule (>= 0.5045) by 0.0001, TTA adopted.** With TTA the optimum moves up:
   trio 0.5153 at thr 0.15 (0.5124 at 0.10), C+D 0.5133 at 0.15. Outputs `outputs/tta/`, `outputs/oof/*_tta*`.
 - **TTA submissions** (8 Dec, not uploaded): trio R+C+D 5f with TTA, equal weights (`outputs/test5f/rcd_5f_tta.npz`):
-  `outputs/sub_f_rcd5f_tta_t010/` (thr 0.10) and `outputs/sub_g_rcd5f_tta_t015/` (thr 0.15). **Threshold rule for
-  TTA submissions: PENDING until Pablo sees these two public scores** (the 0.05 rule was set without TTA).
+  `outputs/sub_f_rcd5f_tta_t010/` (thr 0.10) and `outputs/sub_g_rcd5f_tta_t015/` (thr 0.15). Threshold rule for
+  TTA submissions: resolved 10 Dec, **0.15** (public g 0.5542, f 0.5540; see the submission rule below).
 - E10 overlays accepted by Pablo and E10 launched (8 Dec 12:50, kernel `hotosm-roadseg-e10` v1, code d724795).
 - SpaceNet tiles (8 Dec, kernel `hotosm-roadseg-spacenet` v1, 20.5 min CPU): 65,489 tiles (Khartoum 5,898, Shanghai
   31,838, Vegas 27,753; empty 15 / 29 / 15 %), 2,473 source files (23.35 GiB) in provenance.csv. Control overlays in
@@ -213,7 +213,8 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   24.9 % of geometries identical to g. **Candidate for the second final selection, not a replacement for g.**
 - **First validation at epoch 4 by default (Pablo, 9 Dec) for every future run**: `roadseg.train --first-eval-epoch`
   (default 4; 1 = old behaviour; the last epoch always validates). Reason: the epoch-2 validation took 923-1,433 s.
-- **Submission rule (Pablo, 7 Dec): threshold 0.05** (low thresholds beat the local optimum twice on public).
+- **Submission rule: without TTA threshold 0.05** (Pablo, 7 Dec: low thresholds beat the local optimum twice on public);
+  **with TTA threshold 0.15** (Pablo, 10 Dec: public confirmed it, g at 0.15 = 0.5542 vs f at 0.10 = 0.5540).
   Ensemble submissions, not uploaded: `outputs/sub_a_rc5f_t005/` (ResNet 5 folds + ConvNeXt 5 folds) and
   `outputs/sub_b_rc5f_e06_t005/` (+ E06), test = mean of each encoder's fold models, then equal-weight mean.
 - **Training validation (7 Dec)**: thresholds 0.05/0.10/0.20/0.30/0.50, F1 only; guard at epoch 4 with the median
