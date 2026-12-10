@@ -519,6 +519,7 @@ for d in done:
 TTA_SOURCES = {
     "hotosm-roadseg-train": 2, "hotosm-roadseg-probs": 1, "hotosm-roadseg-dinov2": 5, "hotosm-roadseg-convnext": 1,
     "hotosm-roadseg-folds-resnet34": 2, "hotosm-roadseg-folds-convnext": 1, "hotosm-roadseg-folds-dinov2": 1,
+    "hotosm-roadseg-e10": 1, "hotosm-roadseg-e11": 2,  # E11 v1 was stopped by the guard; v2 is the evaluated run
 }
 _FOLD_EPOCHS = {"resnet34": (20, 22, 26, 28), "convnext_small": (22, 18, 24, 22), "dinov2_vits14": (20, 26, 24, 26)}
 _FOLDS_SLUG = {"resnet34": "hotosm-roadseg-folds-resnet34", "convnext_small": "hotosm-roadseg-folds-convnext",
@@ -531,8 +532,12 @@ _FOLD0 = {  # fold 0 = E04 / E07 / E06; E04's validation probabilities come from
 
 
 def tta_models(encoders) -> list[tuple]:
+    """Encoder names expand to its 5 fold models; a tuple is one explicit model row (same layout)."""
     rows = []
     for enc in encoders:
+        if isinstance(enc, tuple):
+            rows.append(enc)
+            continue
         rows.append((enc, 0) + _FOLD0[enc])
         for k, ep in zip((1, 2, 3, 4), _FOLD_EPOCHS[enc]):
             rows.append((enc, k, ep, _FOLDS_SLUG[enc], f"fold{k}/run/best.pt", _FOLDS_SLUG[enc], f"fold{k}/val_probs.npz"))
@@ -540,7 +545,12 @@ def tta_models(encoders) -> list[tuple]:
 
 
 TTA_MODES = {"tta_dinov2": ("dinov2_vits14",), "tta_rc": ("resnet34", "convnext_small"),
-             "tta_dinov2_b": ("dinov2_vits14",)}  # -b: same notebook, new kernel (v1 stuck in the queue, 8 Dec)
+             "tta_dinov2_b": ("dinov2_vits14",),  # -b: same notebook, new kernel (v1 stuck in the queue, 8 Dec)
+             # Pablo, 9 Dec: fold-0 TTA of E10 (DINOv2 + SpaceNet, best epoch 24) and E11 (ResNet-34 input x2, epoch 22)
+             "tta_e10_e11": (("dinov2_vits14", 0, 24, "hotosm-roadseg-e10", "run/best.pt", "hotosm-roadseg-e10",
+                              "val_probs.npz"),
+                             ("resnet34", 0, 22, "hotosm-roadseg-e11", "run/best.pt", "hotosm-roadseg-e11",
+                              "val_probs.npz"))}
 TTA_KERNELS = {m: f"{OWNER}/hotosm-roadseg-{m.replace('_', '-')}" for m in TTA_MODES}
 TTA_CELLS = [
     ("markdown", """# HOTOSM road segmentation: 8-way TTA ({mode})
