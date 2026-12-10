@@ -6,7 +6,9 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
 
 ## Challenge
 - Zindi: https://zindi.world/competitions/hotosm-african-highway-segmentation
-- Closes **13 Dec 2026** (exact hour still unknown, S1). Private LB revealed 14 Dec.
+- Closes **13 Dec 2026**: submissions until 20:29 and final selection until 20:59, Brazil time (UTC-3, inference;
+  confirmed on Zindi by Pablo, 10 Dec). **Our own hard limit for uploading: Sunday 13 Dec 17:00 Brazil time.**
+  Private LB revealed 14 Dec. The laptop clock is UTC-3 too (Kaggle 12:10 UTC = local 09:10).
 - 3 submissions/day, 80 total. Public ~28 % / private ~72 % of test. Pick 2 finals.
 - Metric: 0.5 · buffered centreline F1 (micro, 1 m) + 0.3 · APLS + 0.2 · TOPO.
   APLS/TOPO parameters are NOT published (forum questions unanswered as of 3 Dec).
@@ -259,6 +261,23 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   nested V1 0.5652 vs base (max < 0.4, thr 0.15) 0.5652 (+0.00001); best config on the whole OOF 0.5655 (optimistic).
   Every fold chose thr 0.15, gap 20 px with min prob 0.10, max rule 0.40-0.45: the base is already at the optimum.
   No submission j.
+- **Plan to the close (Pablo, 10 Dec; public LB: rank 50 = 0.6101, 1st = 0.6731; we were 185th at 0.555 before i):**
+  calendar below. Ideas taken from public sources (no code copied): Kaggle notebook
+  sangampaudel77/zindi-competition and the forum (DINOv3 sat493m + full-resolution CNN branch; threshold on a mix of a
+  wide-mask map and a centre-line map); repo mxm-1x reports soft-clDice did not help.
+- **Calendar to the close (Pablo, 10 Dec; Brazil time, UTC-3):**
+  - Thu 10: E12 (kernel `hotosm-roadseg-e12-b`) and the per-city threshold/shift tuning on CPU.
+  - Fri 11 (CPU only): prepare E14, E15 and the E12 folds 1-4 kernels, tested locally, ready to launch.
+  - Fri 11 21:00 (= 12 Dec 00:00 UTC, new GPU quota): launch E14 and E15; then the E12 folds 1-4 if E12 passes.
+  - Sat 12: apply what wins to the best encoder; out-of-fold in V1; test submissions.
+  - Sun 13: no new training; only final submissions and selection, uploaded by 17:00.
+  - **Nothing unfinished by Saturday 12 Dec 23:00 goes into the final.**
+- **E14** (criterion fixed 10 Dec BEFORE running): ResNet-34 fold 0 as E04 (new validation), two outputs: the 5 px band and
+  a thin soft centre line (Gaussian of the distance to the label line, sigma ~1 px) as a second head; inference on a mix
+  of the two maps. **Adopted if fold-0 V1 (no TTA, empty if max < 0.4, best pixel threshold in 0.03-0.30 for each model)
+  beats E04 under the same protocol by >= 0.003.** ~1 h GPU.
+- **E15** (criterion fixed 10 Dec BEFORE running): ResNet-34 fold 0 as E04 without city sampling weights (D6 off; Freetown
+  is 92 % of test). **Adopted if fold-0 V1 beats E04 by >= 0.003** (same protocol as E14). ~1 h GPU.
 - **First validation at epoch 4 by default (Pablo, 9 Dec) for every future run**: `roadseg.train --first-eval-epoch`
   (default 4; 1 = old behaviour; the last epoch always validates). Reason: the epoch-2 validation took 923-1,433 s.
 - **Submission rule: without TTA threshold 0.05** (Pablo, 7 Dec: low thresholds beat the local optimum twice on public);
