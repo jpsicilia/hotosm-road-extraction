@@ -274,6 +274,10 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   0.5644/0.5644/0.5635/0.5640/0.5635 -> trio + E12 **0.5673/0.5690/0.5709/0.5726/0.5717** (+0.007 to +0.009 on 0.15-0.20).
   The rule is decided WITH TTA: kernel `hotosm-roadseg-tta-e12` (`--mode tta_e12`, source e12-b v1 pinned), pushed 13:37.
   TTA notebooks now define ENCODER (the dependencies cell needs it for DINOv3).
+- **Submission k** (10 Dec, not uploaded; Pablo asked for something to upload today): R 5f TTA + C 5f TTA + D 5f TTA + E12 fold 0
+  (no TTA), equal weights (`outputs/test_k/rcd5f_tta_e12f0.npz`), empty if max < 0.4, thr 0.15:
+  `outputs/sub_k_rcd5f_tta_e12f0_t015_pmax04/submission.csv`, validated, 1,454 tiles emptied, roads in 68.0 %,
+  29.8 % of geometries identical to i. Evidence: fold 0 without TTA only (trio + E12 +0.007 to +0.009 V1).
 - **Plan to the close (Pablo, 10 Dec; public LB: rank 50 = 0.6101, 1st = 0.6731; we were 185th at 0.555 before i):**
   calendar below. Ideas taken from public sources (no code copied): Kaggle notebook
   sangampaudel77/zindi-competition and the forum (DINOv3 sat493m + full-resolution CNN branch; threshold on a mix of a
