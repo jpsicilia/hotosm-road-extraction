@@ -198,6 +198,15 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   - DINOv3 ViT-L/16 256 px fold 0 cost (estimate from the 8 Dec benchmark, NOT prepared): 30 epochs x 360 s train
     (3.00 h) + 14 validations x 69 s (0.27 h) + final prediction 0.04 h + 8-way test TTA 4,548 x 0.021 s x 8 (0.21 h)
     + setup ~0.17 h = **~3.7 h** (3.8 h with val TTA; range ~3.4-4.1 h). Only if organisers approve the licence.
+- **Decisive test, fold 0 with TTA (criterion fixed 9 Dec BEFORE running):** kernel `hotosm-roadseg-tta-e10-e11` v1
+  (`--mode tta_e10_e11`, sources pinned E10 v1 / E11 v2, code 704160a; estimate 0.36 h, used 1,044 s = 0.29 h): both
+  checkpoints passed (encoder/fold/epoch, saved val probs reproduced with diff 0.0). Trio = fold-0 TTA parts of R/C/D;
+  five = trio + E10 + E11 TTA, equal weights (`outputs/fold0_tta/`). Combined~ trio -> five: 0.10 0.5169 -> 0.5185,
+  0.125 0.5186 -> 0.5206, **0.15 0.5206 -> 0.5225 (+0.0019)**, 0.175 0.5210 -> 0.5230 (+0.0020), 0.20 0.5201 -> 0.5233
+  (+0.0032), 0.225 0.5205 -> 0.5220, 0.25 0.5196 -> 0.5226. Plateau 0.15-0.20 mean +0.0024 (min +0.0019).
+  Rule (>= +0.003 at 0.15 or on the plateau 0.15-0.20): **not met** at 0.15 nor as plateau level (only the single point
+  0.20 reaches +0.0032). Folds 1-4 kernels for E10/E11 NOT prepared (conditional on passing). GPU quota API after:
+  timeUsed 9,014 s.
 - **First validation at epoch 4 by default (Pablo, 9 Dec) for every future run**: `roadseg.train --first-eval-epoch`
   (default 4; 1 = old behaviour; the last epoch always validates). Reason: the epoch-2 validation took 923-1,433 s.
 - **Submission rule (Pablo, 7 Dec): threshold 0.05** (low thresholds beat the local optimum twice on public).
