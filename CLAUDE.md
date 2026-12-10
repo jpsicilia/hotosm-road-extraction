@@ -66,8 +66,17 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   facebookresearch/ConvNeXt repo is MIT with no exception for weights; timm card apache-2.0, no
   gating); `--encoder convnext_small`. **Declared on the Zindi forum on 6 Dec** (Pablo's reply in his
   thread "Pretrained model disclosure"), so runs with its pretrained weights are allowed.
-  **Never** ConvNeXt-V2 tags (weights CC-BY-NC) nor any `dinov3` tag (e.g. `convnext_small.dinov3_*`).
-  DINOv3 only if organisers approve it in writing.
+  **Never** ConvNeXt-V2 tags (weights CC-BY-NC).
+  **D7 updated by Pablo, 10 Dec: DINOv3 ViT-L/16 SAT-493M via timm (`vit_large_patch16_dinov3.sat493m`) approved**
+  (replaces "only if organisers approve in writing"): Zindi only requires the model to be "openly available to
+  everyone" and the DINOv3 License allows use (and redistribution with a copy of the licence). Conditions:
+  (a) weights download with no token, gating or manual acceptance: **verified 10 Dec** in the CPU kernel
+  `hotosm-roadseg-dinov3-check` (all HF credentials removed, `token=False`): repo `timm/vit_large_patch16_dinov3.sat493m`
+  gated=False, revision ce148bd5ed3de1eb75ebdccafcb2c280bb3e8f7c, model.safetensors 1,212,347,640 bytes, SHA-256
+  8d18337f766102f951ac0ca543a22536f58caeb6b6c33cfef73326f866791286; LICENSE.md (DINOv3 License, last updated
+  19 Aug 2025, SHA-256 25d122eb...999e) saved in `outputs/dinov3_license/`. Note: Meta's own repo
+  `facebook/dinov3-vitl16-pretrain-sat493m` is gated ("manual"); the timm copy is not. (b) Pablo declared it on the
+  Zindi forum on 10 Dec. Any other `dinov3` tag still needs Pablo. **Pseudo-labels on test remain forbidden.**
 - Choose the threshold with the challenge metric (buffered F1 at 1 m), never with mask F1.
 
 ## Experiments so far
@@ -211,6 +220,12 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
   TTA + E11 fold 0 TTA, the 5 with equal weights (`outputs/test5f/five_m_tta.npz`), thr 0.175 (centre of the plateau):
   `outputs/sub_h_5m_tta_t0175/submission.csv`, validated (4,548 rows, IDs/order as e04_t005), roads in 74.4 % of tiles,
   24.9 % of geometries identical to g. **Candidate for the second final selection, not a replacement for g.**
+- **E12** (criterion fixed 10 Dec BEFORE running): DINOv3 ViT-L/16 SAT-493M (`--encoder dinov3_vitl16_sat`, our DINOv2
+  decoder, blocks 5/11/17/23, ViT branch re-normalised to the SAT mean/std 0.430/0.411/0.296, 0.213/0.156/0.143) at 256 px
+  (16 x 16 tokens), fold 0, 20 epochs, encoder lr x 0.1, validation from epoch 4 every 2, guard 2.8 h, val/test probs
+  saved; kernel `hotosm-roadseg-e12` (`--mode e12`). **Rule: with TTA on fold 0, trio + E12 (equal weights) must beat
+  the fold-0 TTA trio by >= 0.003 on the plateau 0.15-0.20** (trio fold-0 TTA: 0.5206 / 0.5210 / 0.5201 at
+  0.15 / 0.175 / 0.20). Needs a fold-0 TTA kernel after training (~0.3 h). Estimate ~2.4 h (benchmark 8 Dec).
 - **First validation at epoch 4 by default (Pablo, 9 Dec) for every future run**: `roadseg.train --first-eval-epoch`
   (default 4; 1 = old behaviour; the last epoch always validates). Reason: the epoch-2 validation took 923-1,433 s.
 - **Submission rule: without TTA threshold 0.05** (Pablo, 7 Dec: low thresholds beat the local optimum twice on public);
@@ -257,7 +272,7 @@ presented as fact: label everything as fact / estimate / inference / hypothesis.
 - `scripts/tune_offline.py` (4 Dec): threshold × gap × spur grid on saved fold-0 validation
   probabilities (`val_probs.npz`, float16), reports F1 / APLS~ / TOPO~ / combined~ per city and test mix.
 - `kaggle/`: `upload_src.sh` (private code dataset; accepts `~/.kaggle/access_token`, CLI 2.2.5 in
-  `.venv` needs `six`), `make_notebook.py --mode smoke|full|dinov2|convnext|orient|probs|timing|timing_dinov3|folds_resnet34|folds_convnext|folds_dinov2|tta_dinov2|tta_rc|tta_dinov2_b|spacenet_prep|e10|e11`.
+  `.venv` needs `six`), `make_notebook.py --mode smoke|full|dinov2|convnext|orient|probs|timing|timing_dinov3|folds_resnet34|folds_convnext|folds_dinov2|tta_dinov2|tta_rc|tta_dinov2_b|spacenet_prep|e10|e11|e12|timing_dinov2_large|tta_e10_e11`.
 - `src/roadseg/bench.py` (6 Dec): timing benchmark; `scripts/submission_from_probs.py`: CPU submission
   from saved test probabilities; `scripts/ensemble_probs.py` (7 Dec): mean of several models' saved probabilities.
 

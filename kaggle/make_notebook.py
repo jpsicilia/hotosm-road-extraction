@@ -43,6 +43,10 @@ MODES = {
     # batches per epoch as E06; validation on our fold-0 tiles only. Tiles from the CPU kernel (pinned version).
     "e10": {**_BASE, "EPOCHS": 30, "ENCODER": "dinov2_vits14", "ENCODER_LR_MULT": 0.1, "MAX_HOURS": 4.0,
             "EVAL_EVERY": 2, "NO_TOPOLOGY": True, "EXTRA_PER_BATCH": 5},
+    # E12 (Pablo, 10 Dec; D7 updated): DINOv3 ViT-L/16 SAT-493M at 256 px, fold 0, 20 epochs, encoder lr x 0.1,
+    # validation from epoch 4 (default) every 2 epochs, guard 2.8 h at epoch 4, val and test probabilities saved.
+    "e12": {**_BASE, "EPOCHS": 20, "ENCODER": "dinov3_vitl16_sat", "ENCODER_LR_MULT": 0.1, "MAX_HOURS": 2.8,
+            "EVAL_EVERY": 2, "NO_TOPOLOGY": True, "VIT_INPUT": 256},
     # E11 (Pablo, 9 Dec): ResNet-34 fold 0 as E04 with the new validation (as E09 without the orientation head),
     # tile enlarged x2 (256 -> 512, bilinear) before the network, logits back to 256 before loss and vectoriser.
     # Pablo's budget: launch only if <= 2 h; estimate ~2.0 h (1.6-2.8 h), so the guard enforces it at epoch 4.
@@ -84,6 +88,8 @@ LIMIT_VAL = 0"""),
     ("code", """# Dependencies: install smp BEFORE importing torch, then check pip did not replace torch.
 import subprocess, sys
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "segmentation-models-pytorch==0.6.0"], check=True)
+if "dinov3" in ENCODER:  # E12: the DINOv3 tags need timm >= 1.0.20
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "timm>=1.0.20"], check=True)
 import torch, torchvision
 print("torch", torch.__version__, "torchvision", torchvision.__version__, "| cuda", torch.cuda.is_available(),
       torch.cuda.get_device_name(0) if torch.cuda.is_available() else "")
@@ -133,9 +139,17 @@ if ENCODER == "resnet34":
     print("torchvision weights:", ResNet34_Weights.IMAGENET1K_V1.url)
 else:
     import timm
-    from roadseg.model import CONVNEXT_TIMM_TAG, DINOV2_TIMM_NAME, build_model
-    tag = {"dinov2_vits14": DINOV2_TIMM_NAME, "convnext_small": CONVNEXT_TIMM_TAG}[ENCODER]
-    m = build_model(pretrained=True, encoder=ENCODER)
+    from roadseg.model import CONVNEXT_TIMM_TAG, DINOV2_TIMM_NAME, DINOV3_SAT_TAG, build_model
+    tag = {"dinov2_vits14": DINOV2_TIMM_NAME, "convnext_small": CONVNEXT_TIMM_TAG,
+           "dinov3_vitl16_sat": DINOV3_SAT_TAG}[ENCODER]
+    if "dinov3" in ENCODER:  # D7 condition (a): download without any token; keep the licence with the outputs
+        for k in [k for k in os.environ if "HF_TOKEN" in k or ("HUGGING" in k and "TOKEN" in k)]:
+            os.environ.pop(k)
+        os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
+        from huggingface_hub import hf_hub_download
+        shutil.copy(hf_hub_download(f"timm/{DINOV3_SAT_TAG}", "LICENSE.md", token=False),
+                    "/kaggle/working/DINOv3_LICENSE.md")
+    m = build_model(pretrained=True, encoder=ENCODER, vit_input=VIT_INPUT)
     cfg = timm.models.get_pretrained_cfg(tag).to_dict()
     print(ENCODER, "weights:", tag, "| hub:", cfg.get("hf_hub_id"), "| licence:", cfg.get("license"))
     del m
@@ -237,6 +251,7 @@ TIMING_CONFIGS = {"timing": "resnet34_256,dinov2_448,dinov2_336,convnext_small_2
 ORIENT_KERNEL = f"{OWNER}/hotosm-roadseg-orient"
 E10_KERNEL = f"{OWNER}/hotosm-roadseg-e10"
 E11_KERNEL = f"{OWNER}/hotosm-roadseg-e11"
+E12_KERNEL = f"{OWNER}/hotosm-roadseg-e12"
 SPACENET_KERNEL = f"{OWNER}/hotosm-roadseg-spacenet"  # CPU only: SpaceNet 3 tiles for E10
 SPACENET_VERSION = 1  # pinned version of the CPU kernel output that E10 reads (checked overlays)
 SPACENET_CELLS = [
@@ -658,6 +673,8 @@ def main():
         out, code_file, kernel = os.path.join(HERE, "notebook_e10"), "hotosm_train.ipynb", E10_KERNEL
     elif a.mode == "e11":
         out, code_file, kernel = os.path.join(HERE, "notebook_e11"), "hotosm_train.ipynb", E11_KERNEL
+    elif a.mode == "e12":
+        out, code_file, kernel = os.path.join(HERE, "notebook_e12"), "hotosm_train.ipynb", E12_KERNEL
     elif a.mode in TTA_MODES:
         out, code_file, kernel = os.path.join(HERE, f"notebook_{a.mode}"), "hotosm_tta.ipynb", TTA_KERNELS[a.mode]
     elif a.mode == "dinov2":
