@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
 """
-Superpone las centrelines de OSM y el buffer de 1 m sobre imágenes de train, leyendo directo
-del zip (no hace falta descomprimir el giga de imágenes). Sirve para RQ3: ¿la etiqueta cae
-sobre la vía, o está corrida?
+Overlay the OSM centrelines and the 1 m buffer on train images, reading straight from the zip (no need to
+unpack the gigabyte of images). Answers RQ3: does the label sit on the road, or is it shifted?
 
-Uso (en tu PC):
-  python3 overlay_labels.py --zip path/to/HOTOSM_Train.zip \
-      --out ~/proyectos/hotosm-road-extraction/outputs/overlays
+Usage:
+  python3 overlay_labels.py --zip path/to/HOTOSM_Train.zip --out outputs/overlays
 
-Requiere: pip install pillow shapely
-Genera una lámina PNG por ciudad (12 teselas con carreteras elegidas al azar, semilla fija).
-Magenta = centreline de OSM. Amarillo translúcido = franja de ±1 m (la tolerancia de la F1).
+Needs: pip install pillow shapely
+Writes one PNG sheet per city (12 random tiles with roads, fixed seed).
+Magenta = OSM centreline. Translucent yellow = the ±1 m band (the F1 tolerance).
 """
 import argparse
 import csv
@@ -24,15 +22,15 @@ from shapely import from_wkt, get_parts
 
 CITY = {"0.2953": "Freetown", "0.2954": "Freetown", "0.2985": "Nairobi",
         "0.2477": "Stellenbosch", "0.2478": "Stellenbosch"}
-SCALE = 2      # cada tesela se ve a 512 px
+SCALE = 2      # each tile is shown at 512 px
 COLS = 4
 HEADER = 22
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--zip", required=True, help="ruta a HOTOSM_Train(2).zip")
-    ap.add_argument("--out", required=True, help="carpeta de salida")
+    ap.add_argument("--zip", required=True, help="path to the competition train zip")
+    ap.add_argument("--out", required=True, help="output folder")
     ap.add_argument("--per-city", type=int, default=12)
     ap.add_argument("--seed", type=int, default=0)
     a = ap.parse_args()
@@ -48,7 +46,7 @@ def main():
         by_city = {}
         for r in rows:
             if r["geometry"].strip() != "MULTILINESTRING EMPTY":
-                by_city.setdefault(CITY.get(r["metres_per_pixel"].strip(), "otra"), []).append(r)
+                by_city.setdefault(CITY.get(r["metres_per_pixel"].strip(), "other"), []).append(r)
 
         rng = random.Random(a.seed)
         tile = 256 * SCALE
@@ -60,15 +58,15 @@ def main():
             for i, r in enumerate(pick):
                 img_name = f"{prefix}images/{r['ID']}.png"
                 if img_name not in names:
-                    print(f"No encuentro {img_name} en el zip; la salto")
+                    print(f"{img_name} not found in the zip; skipped")
                     continue
                 with z.open(img_name) as fh:
                     img = Image.open(fh).convert("RGB").resize((tile, tile), Image.Resampling.NEAREST)
                 layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
                 d = ImageDraw.Draw(layer)
-                band = max(1, round(2 * SCALE / float(r["metres_per_pixel"])))  # 2 m de ancho = ±1 m
+                band = max(1, round(2 * SCALE / float(r["metres_per_pixel"])))  # 2 m wide = ±1 m
                 for line in get_parts(from_wkt(r["geometry"])):
-                    # coordenada continua x -> vista x*SCALE; PIL centra el píxel j en j, de ahí el -0,5
+                    # continuous coordinate x -> view x*SCALE; PIL centres pixel j at j, hence the -0.5
                     pts = [(x * SCALE - 0.5, y * SCALE - 0.5) for x, y in line.coords]
                     d.line(pts, fill=(255, 230, 0, 80), width=band)
                     d.line(pts, fill=(255, 0, 255, 255), width=1)
@@ -78,7 +76,7 @@ def main():
                 draw_sheet.text((x0 + 4, y0 + 5), f"{r['ID']}  mpp={r['metres_per_pixel']}", fill="black")
             path = out / f"overlay_{city}.png"
             sheet.save(path)
-            print(f"Guardado: {path}")
+            print(f"Saved: {path}")
 
 
 if __name__ == "__main__":

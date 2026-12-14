@@ -14,13 +14,13 @@ the result and the decision (including the many experiments that failed), is in
 | --- | --- |
 | Private leaderboard (final) | **0.53698**, rank **186** |
 | Public leaderboard (same submission) | 0.56726 |
-| Submissions made | 14 |
+| Submissions made | 14 (all listed in [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md#5-submissions)) |
 
 The ranking is subject to Zindi's review until 3 January 2027.
 
 Public score over time: **0.187 → 0.504 → 0.520 → 0.536 → 0.554 → 0.560 → 0.567**
 (starter → own U-Net at the right threshold → ensembles → test-time augmentation → empty-tile rule → final
-submission; see [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md#5-submissions-public-leaderboard)).
+submission; see [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md#5-submissions)).
 
 This solution did not reach the top of the leaderboard (see
 [Comparison with top solutions](#comparison-with-top-solutions-and-lessons-learned)). Its value is in a clean,
@@ -155,9 +155,9 @@ overfitting the public leaderboard.
 - All training ran on Kaggle notebooks: one NVIDIA Tesla T4 per session, 30 GPU-hours per week, at most two
   sessions at a time. The laptop used for development has no CUDA GPU, so local work was code, tests and CPU
   analysis of saved probabilities.
-- Recorded GPU time is ≥ 18 h. That figure covers the DINOv2 folds 1–4 (7.6 h), E12 (2.1 h), E10 (1.9 h), E11
-  (1.8 h), ConvNeXt fold 0 (1.6 h), E09 (1.0 h) and four TTA kernels.
-- The total, including runs whose time was not logged, is TBD. Details are in
+- Total GPU time: **≈ 29 h (estimate)**, from the Kaggle quota counter read after runs (23.7 h + 4.6 h over
+  two quota windows, plus 0.25 h). Per-run times logged directly add up to ≥ 18 h; the E04 and smoke runs of
+  4 Dec were not logged and are not included. Details in
   [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md#6-compute).
 
 ## Reproducing
@@ -230,20 +230,21 @@ docs/EXPERIMENTS.md   full experiment log
 ## Licences and attribution
 
 - **Code:** MIT (see [`LICENSE`](LICENSE)).
-- **Competition data** (not redistributed here): HOTOSM fAIr-Guru highways, via Zindi.
-  - Imagery via OpenAerialMap and the Humanitarian OpenStreetMap Team, CC BY 4.0
-    ([source](https://huggingface.co/datasets/hotosm/fAIr-guru-td-highways)).
-  - Road data © OpenStreetMap contributors, ODbL ([copyright](https://www.openstreetmap.org/copyright)).
+- **Competition data** (not redistributed here; get it from the
+  [competition page](https://zindi.world/competitions/hotosm-african-highway-segmentation)):
+  - Competition rules: the data is shared under **CC BY-SA 4.0**.
+  - Original sources, as stated in the `ATTRIBUTION.txt` shipped with the data (HOTOSM fAIr-Guru highways):
+    - imagery via OpenAerialMap and the Humanitarian OpenStreetMap Team, **CC BY 4.0**
+      ([dataset card](https://huggingface.co/datasets/hotosm/fAIr-guru-td-highways));
+    - road labels © OpenStreetMap contributors, **ODbL** ([copyright](https://www.openstreetmap.org/copyright)).
 
-  This is as stated in the `ATTRIBUTION.txt` shipped with the competition data. The source dataset was not used
-  for anything beyond the competition files.
+  The source dataset was only linked for attribution; it was never used for training or for test labels.
 - **Pretrained weights** (all openly downloadable without licence acceptance; each declared on the competition
   forum before use):
   - torchvision ResNet-34 ImageNet: BSD-3-Clause.
   - ConvNeXt-Small `convnext_small.fb_in22k_ft_in1k` (ConvNeXt V1): MIT (facebookresearch/ConvNeXt).
   - DINOv2 ViT-S/14 `vit_small_patch14_dinov2.lvd142m`: Apache 2.0.
-  - DINOv3 ViT-L/16 SAT-493M `vit_large_patch16_dinov3.sat493m` (E12; also in submission k, whose upload is
-    TBD): DINOv3 License (Meta). The timm copy downloads without a token.
+  - DINOv3 ViT-L/16 SAT-493M `vit_large_patch16_dinov3.sat493m` (E12 only): DINOv3 License (Meta). The timm copy downloads without a token.
 - **External data:** SpaceNet 3 Roads (Khartoum, Shanghai, Las Vegas), CC BY-SA 4.0, used in E10 only (not in the
   final submissions).
 

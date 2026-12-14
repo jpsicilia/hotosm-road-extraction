@@ -116,31 +116,50 @@ Tile groups (OOF trio + TTA, thr 0.15): truth empty / prediction empty 1,389; tr
 330; truth with roads / prediction empty 476; both with lines 5,051. V1 oracles: fixing all false-positive tiles
 would add +0.026, recovering all missed tiles +0.048.
 
-## 5. Submissions (public leaderboard)
+## 5. Submissions
 
-| Submission | Content | Public |
-| --- | --- | --- |
-| E00 | Starter | 0.18739 |
-| E04, thr 0.05 | ResNet-34 fold 0 | 0.50451 |
-| (c) / (e) | Trio 5 folds, thr 0.05 / ConvNeXt + DINOv2 5 folds, thr 0.05 | TBD (the scores 0.520 and 0.536 in the README come from this period; which file gave which is not recorded) |
-| f | Trio 5 folds + TTA, thr 0.10 | 0.5540 |
-| g | Trio 5 folds + TTA, thr 0.15 | 0.5542 |
-| h | g + E10 and E11 fold 0 (TTA), thr 0.175 | ≈ 0.5550 (inferred: i was +0.0054 over h) |
-| **i** | h + "empty if max probability < 0.4", thr 0.15 | **0.56038** (best public) |
-| k | Trio 5 folds + TTA + E12 fold 0 (no TTA), max < 0.4, thr 0.15 | TBD (not known whether it was uploaded) |
+All 14 submissions, in upload order. "Fold 0" models were trained on 80 % of the training tiles; "5f" means the
+mean of the 5 fold models.
 
-| Final | Selected final submission (which of the files above: TBD) | 0.56726 (private **0.53698**) |
+| # | Zindi ID | File | Content | Public |
+| --- | --- | --- | --- | --- |
+| 1 | — | E00 | Official starter | 0.18739 |
+| 2 | — | smoke | ResNet-34 U-Net, 2-epoch smoke run | 0.44037 |
+| 3 | — | E04, thr 0.20 | ResNet-34 U-Net fold 0 | 0.49445 |
+| 4 | — | e04_t005 | Same, thr 0.05 | 0.50451 |
+| 5 | 1j3bUHNh | e08_t005 | E04 + E07 (ResNet + ConvNeXt, fold 0), thr 0.05 | 0.51964 |
+| 6 | XFbX2ZAg | e08_t025 | Same, thr 0.25 (the local optimum) | 0.51636 |
+| 7 | Z6vxk3Cu | sub_b | ResNet 5f + ConvNeXt 5f + DINOv2 fold 0, thr 0.05 | 0.53626 |
+| 8 | ReqaLbLa | sub_a | ResNet 5f + ConvNeXt 5f, thr 0.05 | 0.53134 |
+| 9 | Qcp53Gmo | sub_c | ResNet 5f + ConvNeXt 5f + DINOv2 5f (trio), thr 0.05 | 0.53595 |
+| 10 | 3emipNeM | sub_f | Trio + 8-way TTA, thr 0.10 | 0.55397 |
+| 11 | X7xxZxbK | sub_g | Trio + TTA, thr 0.15 | 0.55420 |
+| 12 | MoCeNo1V | sub_h | Trio + TTA + E10 and E11 fold 0 (TTA), thr 0.175 | 0.55500 |
+| 13 | tghXDpfX | sub_i | sub_h + "empty if max probability < 0.4", thr 0.15 | 0.56038 |
+| 14 | — | — | Final submission (best public score); its exact file is not recorded | **0.56726** |
 
-14 submissions in total. Final private rank: **186** (subject to Zindi's review until 3 January 2027).
-Public → private drop: −0.030 (top of the leaderboard: −0.001 to −0.039).
+Two observations: twice the lower threshold beat the local optimum on the public leaderboard (E04 0.05 vs 0.20,
+e08 0.05 vs 0.25), which led to the rule "thr 0.05 without TTA"; and adding a single fold of DINOv2 (sub_b)
+scored as well as all five folds (sub_c), a difference within noise.
+
+
+- Final private score **0.53698**, rank **186** (subject to Zindi's review
+  until 3 January 2027).
+- Public → private drop of the final submission: 0.56726 → 0.53698 (−0.030); top of the leaderboard: −0.001
+  to −0.039.
 
 ## 6. Compute
 
 All training ran on Kaggle (one Tesla T4 per session, 30 h of GPU per week, at most 2 sessions at once).
 Recorded GPU time per run: ConvNeXt fold 0 1.59 h; DINOv2 folds 1–4 7.60 h; TTA kernels 0.60 + 0.81 + 0.29 h;
 E09 0.99 h; E10 1.93 h; E11 1.84 h (plus a stopped first attempt); E12 2.11 h; E12 TTA 0.25 h (TTA part).
-Recorded total ≥ 18 h; runs whose time was not logged (E04, E06, ResNet and ConvNeXt folds 1–4, timing
-benchmarks): TBD. Measured T4 training time per epoch (361 batches of 16): ConvNeXt-S 112 s, DINOv2-S at
+Recorded total ≥ 18 h.
+
+**Total GPU time, estimate ≈ 29 h.** From the Kaggle quota counter (API `timeUsed`, checked after runs):
+23.7 h used by 8 Dec 14:58 in the first quota window (6 Dec: 0.1 h used, so this covers E07, E06, the folds,
+TTA, E09 and E10); the counter then reset, and reached 4.6 h after E12 on 10 Dec (E11, its stopped first
+attempt, the E10/E11 TTA kernel and E12); plus the E12 TTA kernel (0.25 h). That gives ≈ 28.6 h. Not included:
+E04 and the smoke run of 4 Dec, before the first counter reading, whose time was not logged. Measured T4 training time per epoch (361 batches of 16): ConvNeXt-S 112 s, DINOv2-S at
 448 px 359 s, DINOv3-L at 256 px 336 s.
 
 ## 7. Prepared but not run

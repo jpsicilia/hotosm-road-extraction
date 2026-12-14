@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
-EDA de los CSV del HOTOSM African Highway Segmentation Challenge (Zindi).
+EDA of the CSV files of the HOTOSM African Highway Segmentation Challenge (Zindi).
 
-Uso:
+Usage:
   python3 -I eda_csv.py --train TRAIN.csv --test TEST.csv [--sample SAMPLE.csv] [--out OUT_DIR]
 
-Calcula:
-  - columnas, filas, IDs (forma, duplicados, solapamiento train/test/sample)
-  - distribución de metres_per_pixel (mpp) en train y test, con su precisión cruda
-  - |latitud| implícita SI mpp = 2*pi*6378137*cos(lat) / (256 * 2^19)  (hipótesis, zoom 19)
-  - geometrías de train: tipos, vacías, partes, vértices, longitud (px y m), límites,
-    decimales, parte fraccionaria, extremos en el borde, nodos (uniones, callejones),
-    componentes conexas, fragmentos cortos, cobertura del buffer de 1 m
-  - todo lo anterior por grupo de mpp
+Computes:
+  - columns, rows, IDs (format, duplicates, train/test/sample overlap)
+  - distribution of metres_per_pixel (mpp) in train and test, with its raw precision
+  - implied |latitude| IF mpp = 2*pi*6378137*cos(lat) / (256 * 2^19)  (hypothesis, zoom 19)
+  - train geometries: types, empties, parts, vertices, length (px and m), bounds, decimals, fractional part,
+    end points on the border, nodes (junctions, dead ends), connected components, short fragments,
+    1 m buffer coverage
+  - all of the above per mpp group
 """
 import argparse
 import collections
@@ -27,10 +27,10 @@ import shapely
 from shapely import wkt
 from shapely.ops import unary_union
 
-C_EARTH = 2 * math.pi * 6378137.0   # circunferencia ecuatorial usada por Web Mercator (m)
+C_EARTH = 2 * math.pi * 6378137.0   # equatorial circumference used by Web Mercator (m)
 TILE = 256
-BORDER_TOL = 0.5                    # px: un callejón cuenta "en el borde" si está a <= 0,5 px del marco
-SHORT_PX = (12, 24)                 # umbrales de fragmento corto (px a resolución 256)
+BORDER_TOL = 0.5                    # px: a dead end counts as "on the border" if within 0.5 px of the frame
+SHORT_PX = (12, 24)                 # short-fragment thresholds (px at 256 resolution)
 NUM_RE = re.compile(r"-?\d+(?:\.(\d+))?(?:[eE][-+]?\d+)?")
 TILE_BOX = shapely.box(0, 0, TILE, TILE)
 
@@ -66,7 +66,7 @@ def fmt(d, nd=1):
 
 
 def implied_abs_lat(mpp, half_ulp, zoom=19):
-    """|lat| que daría mpp si mpp = C*cos(lat)/(256*2^zoom). Devuelve (centro, mín, máx)."""
+    """|lat| implied by mpp if mpp = C*cos(lat)/(256*2^zoom). Returns (centre, min, max)."""
     eq = C_EARTH / (TILE * 2 ** zoom)
 
     def lat(m):
@@ -85,7 +85,7 @@ def on_border(p, tol):
 
 
 def tile_topology(g):
-    """Nodos y componentes de la red de una tesela, después de nodar los cruces."""
+    """Nodes and components of a tile's network, after noding the crossings."""
     noded = unary_union(g)
     edges = list(noded.geoms) if hasattr(noded, "geoms") else [noded]
     deg = collections.Counter()
@@ -132,18 +132,18 @@ def id_profile(ids):
 
     def kind(r):
         if r.isdigit():
-            return "dígitos"
+            return "digits"
         if re.fullmatch(r"[0-9a-f]+", r):
-            return "hex-minúsc"
+            return "hex-lower"
         if re.fullmatch(r"[0-9A-F]+", r):
-            return "hex-mayúsc"
+            return "hex-upper"
         if r.isalnum():
-            return "alfanum"
-        return "otro"
+            return "alnum"
+        return "other"
 
-    return {"ejemplos": ids[:5], "longitudes": dict(collections.Counter(len(i) for i in ids)),
-            "prefijos": dict(prefixes), "tipo_resto": dict(collections.Counter(kind(r) for r in rests)),
-            "duplicados": len(ids) - len(set(ids))}
+    return {"examples": ids[:5], "lengths": dict(collections.Counter(len(i) for i in ids)),
+            "prefixes": dict(prefixes), "rest_kind": dict(collections.Counter(kind(r) for r in rests)),
+            "duplicates": len(ids) - len(set(ids))}
 
 
 def main():
@@ -158,9 +158,9 @@ def main():
 
     tr_cols, tr = read_csv(a.train)
     te_cols, te = read_csv(a.test)
-    print("== Archivos ==")
-    print(f"Train: columnas={tr_cols} filas={len(tr)}")
-    print(f"Test : columnas={te_cols} filas={len(te)}")
+    print("== Files ==")
+    print(f"Train: columns={tr_cols} rows={len(tr)}")
+    print(f"Test : columns={te_cols} rows={len(te)}")
 
     # ---------------- IDs ----------------
     print("\n== IDs ==")
@@ -171,14 +171,14 @@ def main():
         report[f"ids_{name.lower()}"] = prof
         print(f"{name}: {prof}")
     inter = set(tr_ids) & set(te_ids)
-    print(f"IDs en train y test a la vez: {len(inter)}")
+    print(f"IDs in both train and test: {len(inter)}")
     report["ids_overlap_train_test"] = len(inter)
     if a.sample:
         _, sa = read_csv(a.sample)
         sa_ids = [r["ID"] for r in sa]
         same_set = set(sa_ids) == set(te_ids)
         same_order = sa_ids == te_ids
-        print(f"SampleSubmission: filas={len(sa)} mismo conjunto que Test={same_set} mismo orden={same_order}")
+        print(f"SampleSubmission: rows={len(sa)} same set as Test={same_set} same order={same_order}")
         report["sample_vs_test"] = {"rows": len(sa), "same_set": same_set, "same_order": same_order}
 
     # ---------------- mpp ----------------
@@ -186,7 +186,7 @@ def main():
     tr_mpp = collections.Counter((r.get("metres_per_pixel") or "").strip() for r in tr)
     te_mpp = collections.Counter((r.get("metres_per_pixel") or "").strip() for r in te)
     keys = sorted(set(tr_mpp) | set(te_mpp), key=lambda s: (s == "", float(s) if s else 0.0))
-    print(f"{'mpp':>8} {'train':>6} {'%tr':>6} {'test':>6} {'%te':>6} {'te/(tr+te)':>10}   |lat| si zoom 19 [rango por redondeo]")
+    print(f"{'mpp':>8} {'train':>6} {'%tr':>6} {'test':>6} {'%te':>6} {'te/(tr+te)':>10}   |lat| if zoom 19 [range from rounding]")
     mpp_rows = []
     for k in keys:
         nt, ne = tr_mpp.get(k, 0), te_mpp.get(k, 0)
@@ -198,14 +198,14 @@ def main():
             c = lo = hi = None
             lat_s = "—"
         share = ne / (nt + ne) if nt + ne else 0.0
-        print(f"{k or '(vacío)':>8} {nt:6d} {100 * nt / len(tr):6.2f} {ne:6d} {100 * ne / len(te):6.2f} {share:10.3f}   {lat_s}")
+        print(f"{k or '(empty)':>8} {nt:6d} {100 * nt / len(tr):6.2f} {ne:6d} {100 * ne / len(te):6.2f} {share:10.3f}   {lat_s}")
         mpp_rows.append({"mpp": k, "train": nt, "test": ne, "lat_c": c, "lat_lo": lo, "lat_hi": hi})
     report["mpp"] = mpp_rows
     eq19 = C_EARTH / (TILE * 2 ** 19)
-    print(f"(referencia: m/px en el ecuador a zoom 19 con teselas de 256 px = {eq19:.7f})")
+    print(f"(reference: m/px at the equator at zoom 19 with 256 px tiles = {eq19:.7f})")
 
-    # ---------------- geometrías de train ----------------
-    print("\n== Geometrías de train ==")
+    # ---------------- train geometries ----------------
+    print("\n== Train geometries ==")
     gtypes = collections.Counter()
     decimals = collections.Counter()
     frac = collections.Counter()
@@ -218,7 +218,7 @@ def main():
     gmax = np.array([-np.inf, -np.inf])
     wkt_seen = collections.Counter()
     per_tile = []
-    comp_all = collections.defaultdict(list)   # grupo -> longitudes de componentes
+    comp_all = collections.defaultdict(list)   # group -> component lengths
 
     for r in tr:
         gid = r["ID"]
@@ -246,9 +246,9 @@ def main():
         if (coords < 0).any() or (coords > TILE).any():
             n_oob += 1
         fr = coords - np.floor(coords)
-        frac["entero"] += int((fr == 0).sum())
+        frac["integer"] += int((fr == 0).sum())
         frac[".5"] += int((fr == 0.5).sum())
-        frac["otro"] += int(((fr != 0) & (fr != 0.5)).sum())
+        frac["other"] += int(((fr != 0) & (fr != 0.5)).sum())
 
         parts = list(g.geoms) if hasattr(g, "geoms") else [g]
         nv = 0
@@ -288,47 +288,47 @@ def main():
         per_tile.append(rec)
 
     n_ne = sum(1 for t in per_tile if not t["empty"])
-    print(f"Tipos: {dict(gtypes)}")
-    print(f"Errores de lectura WKT: {len(parse_err)} {parse_err[:3]}")
-    print(f"Teselas vacías: {len(per_tile) - n_ne} de {len(per_tile)} ({100 * (len(per_tile) - n_ne) / len(per_tile):.2f} %)")
-    print(f"Límites globales de coordenadas: x[{gmin[0]:.4f}, {gmax[0]:.4f}] y[{gmin[1]:.4f}, {gmax[1]:.4f}]")
-    print(f"Teselas con alguna coordenada fuera de [0, 256]: {n_oob}")
+    print(f"Types: {dict(gtypes)}")
+    print(f"WKT parse errors: {len(parse_err)} {parse_err[:3]}")
+    print(f"Empty tiles: {len(per_tile) - n_ne} of {len(per_tile)} ({100 * (len(per_tile) - n_ne) / len(per_tile):.2f} %)")
+    print(f"Global coordinate bounds: x[{gmin[0]:.4f}, {gmax[0]:.4f}] y[{gmin[1]:.4f}, {gmax[1]:.4f}]")
+    print(f"Tiles with a coordinate outside [0, 256]: {n_oob}")
     tot_dec = sum(decimals.values())
-    print("Decimales por coordenada: " + ", ".join(f"{k}: {100 * v / tot_dec:.1f} %" for k, v in sorted(decimals.items())))
+    print("Decimals per coordinate: " + ", ".join(f"{k}: {100 * v / tot_dec:.1f} %" for k, v in sorted(decimals.items())))
     tot_fr = sum(frac.values())
-    print("Parte fraccionaria: " + ", ".join(f"{k}: {100 * v / tot_fr:.2f} %" for k, v in frac.items()))
-    print(f"Partes no válidas: {invalid_parts} | no simples (se cruzan a sí mismas): {nonsimple_parts} | longitud 0: {zero_len_parts} | vértices repetidos seguidos: {dup_consec}")
-    print(f"Extremos de línea exactamente en el marco (x o y = 0 o 256): {ep_on_edge} de {ep_total} ({100 * ep_on_edge / ep_total:.1f} %)")
-    print(f"Partes que cruzan la tesela (ambos extremos en el marco): {parts_cross} | un extremo en el marco: {parts_one_edge} | ninguno: {parts_inner}")
-    print(f"Longitud de segmentos entre vértices (px): {fmt(summary(seg_len), 2)}")
+    print("Fractional part: " + ", ".join(f"{k}: {100 * v / tot_fr:.2f} %" for k, v in frac.items()))
+    print(f"Invalid parts: {invalid_parts} | non-simple (self-crossing): {nonsimple_parts} | zero length: {zero_len_parts} | consecutive repeated vertices: {dup_consec}")
+    print(f"Line end points exactly on the frame (x or y = 0 or 256): {ep_on_edge} of {ep_total} ({100 * ep_on_edge / ep_total:.1f} %)")
+    print(f"Parts crossing the tile (both ends on the frame): {parts_cross} | one end on the frame: {parts_one_edge} | none: {parts_inner}")
+    print(f"Segment length between vertices (px): {fmt(summary(seg_len), 2)}")
     dup_wkt = sum(v for v in wkt_seen.values() if v > 1)
-    print(f"Teselas no vacías cuyo WKT está repetido exactamente en otra tesela: {dup_wkt}")
+    print(f"Non-empty tiles whose WKT is repeated exactly in another tile: {dup_wkt}")
 
     ne_tiles = [t for t in per_tile if not t["empty"]]
-    print("\nPor tesela no vacía:")
+    print("\nPer non-empty tile:")
     for key, nd in (("parts", 1), ("vertices", 1), ("length_px", 1), ("length_m", 1), ("buf1m_cov", 4),
                     ("junctions", 1), ("dead_inner", 1), ("dead_border", 1), ("components", 1)):
         print(f"  {key:12s} {fmt(summary([t[key] for t in ne_tiles]), nd)}")
     vmax = max(t["vertices"] for t in ne_tiles)
-    print(f"  vértices máx en una tesela = {vmax} (límite citado en el starter: 4096) | teselas > 1024 vértices: {sum(t['vertices'] > 1024 for t in ne_tiles)}")
+    print(f"  max vertices in a tile = {vmax} (limit quoted in the starter: 4096) | tiles > 1024 vertices: {sum(t['vertices'] > 1024 for t in ne_tiles)}")
     all_len = sum(t["length_px"] for t in ne_tiles)
     all_cov = sum(t["buf1m_cov"] for t in per_tile) / len(per_tile)
-    print(f"  cobertura media del buffer de 1 m sobre TODAS las teselas (incl. vacías): {100 * all_cov:.2f} % del área")
+    print(f"  mean 1 m buffer coverage over ALL tiles (incl. empty): {100 * all_cov:.2f} % of the area")
 
-    # componentes cortas
+    # short components
     comps = [c for v in comp_all.values() for c in v]
     for thr in SHORT_PX:
         short = [c for c in comps if c < thr]
-        print(f"  componentes < {thr} px: {len(short)} de {len(comps)} ({100 * len(short) / len(comps):.2f} %), "
-              f"{100 * sum(short) / all_len:.3f} % de la longitud total")
+        print(f"  components < {thr} px: {len(short)} of {len(comps)} ({100 * len(short) / len(comps):.2f} %), "
+              f"{100 * sum(short) / all_len:.3f} % of the total length")
 
-    # ---------------- por grupo de mpp ----------------
-    print("\n== Por grupo de mpp (train) ==")
+    # ---------------- per mpp group ----------------
+    print("\n== Per mpp group (train) ==")
     groups = collections.defaultdict(list)
     for t in per_tile:
         groups[t["mpp"]].append(t)
     grp_report = {}
-    hdr = f"{'mpp':>7} {'n':>5} {'%vacías':>8} {'long_m med':>10} {'long_m media':>12} {'long_m p95':>10} {'vért med':>8} {'vért máx':>8} {'uniones med':>11} {'cob1m media':>11}"
+    hdr = f"{'mpp':>7} {'n':>5} {'%empty':>8} {'len_m med':>10} {'len_m mean':>12} {'len_m p95':>10} {'vert med':>8} {'vert max':>8} {'junct med':>11} {'cov1m mean':>11}"
     print(hdr)
     for k in sorted(groups, key=lambda s: float(s) if s else 0.0):
         ts = groups[k]
@@ -360,7 +360,7 @@ def main():
         w.writerows(per_tile)
     with open(os.path.join(a.out, "eda_summary.json"), "w", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=1, default=float)
-    print(f"\nGuardado: {a.out}/train_tile_stats.csv y {a.out}/eda_summary.json")
+    print(f"\nSaved: {a.out}/train_tile_stats.csv and {a.out}/eda_summary.json")
 
 
 if __name__ == "__main__":

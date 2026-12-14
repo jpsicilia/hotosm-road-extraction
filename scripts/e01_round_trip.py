@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
 """
-E01 · Ida y vuelta: etiquetas reales -> máscara del starter -> vectorización del starter -> comparar.
+E01 · Round trip: real labels -> starter mask -> starter vectorisation -> compare.
 
-Mide cuánto pierde el posprocesado del starter con un modelo PERFECTO, que devuelve exactamente
-la máscara con la que se entrena. Ningún error es del modelo: todo es del posprocesado.
+Measures how much the starter's post-processing loses with a PERFECT model, one that returns exactly the mask
+it is trained on. No error comes from the model: all of it comes from the post-processing.
 
-Variantes:
-  V0_techo_256     franja de 5 px dibujada a 256 -> adelgazar -> filtrar -> trazar (sin pasar por 128)
-  V1_starter_t015  franja a 256 -> NEAREST a 128 -> BILINEAR a 256 -> umbral 0,15 -> adelgazar -> ...
-  V2_starter_t035  igual, umbral 0,35
-  V3_starter_t055  igual, umbral 0,55
+Variants:
+  V0_ceiling_256   5 px band drawn at 256 -> thin -> filter -> trace (no trip through 128)
+  V1_starter_t015  band at 256 -> NEAREST to 128 -> BILINEAR to 256 -> threshold 0.15 -> thin -> ...
+  V2_starter_t035  same, threshold 0.35
+  V3_starter_t055  same, threshold 0.55
 
-Métricas (aproximan la descripción oficial; los parámetros reales no están publicados, RQ1):
-  F1 por píxeles: centrelines rasterizadas a 1 px; acierto si la distancia es <= 1 m (= 1/mpp px).
-                  Conteos sumados en todas las teselas antes de la F1 (micro), como dice la página.
-  F1 por longitud: longitud de cada red dentro del buffer de 1 m de la otra (shapely), como control.
-  Desplazamiento sistemático s = (sx, sy) en px: mínimos cuadrados sobre la distancia con signo de
-                  cada punto predicho (uno por px) a la recta del segmento de referencia más cercano;
-                  solo puntos a <= 1 m cuyo pie cae dentro del segmento. IC 95 % por bootstrap de teselas.
+Metrics (they approximate the official description; the real parameters are unpublished, RQ1):
+  Pixel F1:        centrelines rasterised at 1 px; a hit if the distance is <= 1 m (= 1/mpp px).
+                   Counts summed over all tiles before the F1 (micro), as the competition page says.
+  Length F1:       length of each network inside the 1 m buffer of the other (shapely), as a check.
+  Systematic shift s = (sx, sy) in px: least squares on the signed distance of each predicted point (one per
+                   px) to the line of the nearest reference segment; only points within 1 m whose foot falls
+                   inside the segment. 95 % CI by bootstrapping tiles.
 
-Uso: python3 -I e01_round_trip.py --train TRAIN.csv --out OUT_DIR [--limit N] [--workers W]
+Usage: python3 -I e01_round_trip.py --train TRAIN.csv --out OUT_DIR [--limit N] [--workers W]
 """
 import argparse
 import collections
@@ -41,10 +41,10 @@ MIN_COMPONENT_PIXELS = 12
 MAX_VERTICES = 4096
 CITY = {"0.2953": "Freetown", "0.2954": "Freetown", "0.2985": "Nairobi",
         "0.2477": "Stellenbosch", "0.2478": "Stellenbosch"}
-VARIANTS = ("V0_techo_256", "V1_starter_t015", "V2_starter_t035", "V3_starter_t055")
+VARIANTS = ("V0_ceiling_256", "V1_starter_t015", "V2_starter_t035", "V3_starter_t055")
 
 
-# ---------- copiado literalmente del starter notebook (celda 10) ----------
+# ---------- copied verbatim from the starter notebook (cell 10) ----------
 def thin_mask(binary):
     """Thin a padded binary mask with the Zhang–Suen algorithm."""
     mask = (binary > 0).astype(np.uint8)
@@ -98,7 +98,7 @@ def paths(skeleton):
 
 
 def starter_mask(geom):
-    """Franja de 5 px como en la celda dataset del starter."""
+    """5 px band, as in the starter's dataset cell."""
     mask = Image.new("L", (SIZE, SIZE))
     draw = ImageDraw.Draw(mask)
     for line in get_parts(geom):
@@ -108,7 +108,7 @@ def starter_mask(geom):
 
 
 def vectorize(binary):
-    """Cuerpo de predict_geometry del starter (celda 11) a partir de la máscara binaria a 256."""
+    """Body of the starter's predict_geometry (cell 11), from the binary mask at 256."""
     skeleton = thin_mask(np.pad(binary, 1))[1:-1, 1:-1] > 0
     components, _ = label(skeleton, structure=np.ones((3, 3), dtype=bool))
     keep = np.bincount(components.ravel()) >= MIN_COMPONENT_PIXELS
@@ -127,11 +127,11 @@ def vectorize(binary):
                 remaining -= vertices
         lines = kept
     geom = MultiLineString(lines)
-    return from_wkt(shapely.to_wkt(geom, rounding_precision=3))  # como al exportar
+    return from_wkt(shapely.to_wkt(geom, rounding_precision=3))  # as when exporting
 
 
 def raster_lines(geom):
-    """Centrelines a 1 px. Coordenada continua x -> píxel floor(x) (el píxel i cubre [i, i+1))."""
+    """Centrelines at 1 px. Continuous coordinate x -> pixel floor(x) (pixel i covers [i, i+1))."""
     img = Image.new("L", (SIZE, SIZE))
     draw = ImageDraw.Draw(img)
     for line in get_parts(geom):
@@ -141,7 +141,7 @@ def raster_lines(geom):
 
 
 def shift_terms(gt, pr, radius):
-    """A = sum n n^T, b = sum e n para estimar el desplazamiento sistemático de pr respecto de gt."""
+    """A = sum n n^T, b = sum e n, to estimate the systematic shift of pr relative to gt."""
     A = np.zeros((2, 2))
     b = np.zeros(2)
     if pr.is_empty or gt.is_empty:
@@ -187,7 +187,7 @@ def process(row):
     m256 = np.array(mask) > 0
     small = np.array(mask.resize((MODEL_SIZE, MODEL_SIZE), Image.Resampling.NEAREST)).astype(np.float32)
     up = np.asarray(Image.fromarray(small).resize((SIZE, SIZE), Image.Resampling.BILINEAR))
-    binaries = {"V0_techo_256": m256, "V1_starter_t015": up >= 0.15,
+    binaries = {"V0_ceiling_256": m256, "V1_starter_t015": up >= 0.15,
                 "V2_starter_t035": up >= 0.35, "V3_starter_t055": up >= 0.55}
     gt_r = raster_lines(gt)
     d_gt = distance_transform_edt(~gt_r)
@@ -236,11 +236,11 @@ def main():
 
     summary = {}
     rng = np.random.default_rng(42)
-    print(f"Teselas no vacías procesadas: {len(results)} (las vacías dan predicción vacía con un modelo perfecto)\n")
-    print(f"{'variante':17s} {'ciudad':12s} {'P_px':>6s} {'R_px':>6s} {'F1_px':>6s} {'F1_long':>7s} {'sx (IC95)':>20s} {'sy (IC95)':>20s} {'vért/tesela':>11s}")
+    print(f"Non-empty tiles processed: {len(results)} (empty tiles give an empty prediction with a perfect model)\n")
+    print(f"{'variant':17s} {'city':12s} {'P_px':>6s} {'R_px':>6s} {'F1_px':>6s} {'F1_long':>7s} {'sx (IC95)':>20s} {'sy (IC95)':>20s} {'vert/tile':>11s}")
     for name in VARIANTS:
-        for city in ("Todas", "Freetown", "Nairobi", "Stellenbosch"):
-            sel = [o[name] for _, c, o in results if city == "Todas" or c == city]
+        for city in ("All", "Freetown", "Nairobi", "Stellenbosch"):
+            sel = [o[name] for _, c, o in results if city == "All" or c == city]
             if not sel:
                 continue
             tot = collections.Counter()
@@ -273,7 +273,7 @@ def main():
             for name in VARIANTS:
                 rec = o[name]
                 w.writerow([tid, city, name] + [rec[k] for k in ("tp_p", "n_p", "tp_r", "n_g", "ltp_p", "l_p", "ltp_r", "l_g", "vertices", "parts")])
-    print(f"Guardado: {a.out}/e01_summary.json y {a.out}/e01_per_tile.csv")
+    print(f"Saved: {a.out}/e01_summary.json and {a.out}/e01_per_tile.csv")
 
 
 if __name__ == "__main__":
