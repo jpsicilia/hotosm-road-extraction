@@ -68,7 +68,7 @@ leak-free pipeline, a validated local metric and an honest record of what worked
 ### The finding that mattered most: the local metric (V1)
 
 My local metric initially **skipped** tiles where both the truth and the prediction are empty, because APLS and
-TOPO are undefined there (V0). Scoring those tiles as perfect (V1, the SpaceNet convention) tracked the public
+TOPO are undefined there (V0). Scoring those tiles as perfect (V1) tracked the public
 leaderboard much more closely:
 
 | Submission | Local V0 | Local V1 | Public |
@@ -111,7 +111,7 @@ Each criterion was fixed **before** the run (usually "+0.003 over the current be
 
 ## Comparison with top solutions and lessons learned
 
-**What the top solutions did differently** (as shared by the top teams after the close):
+**What the top solutions did differently** (as disclosed on the competition forum by several high-ranking teams before the close):
 - **Large backbones:** DINOv2-L, DINOv3 ViT-L SAT, EVA02-L and ConvNeXt-L.
 - **Dedicated classifiers for empty tiles.**
 - **Pretraining on SpaceNet.**
@@ -132,15 +132,16 @@ Each criterion was fixed **before** the run (usually "+0.003 over the current be
 | This solution | 0.56726 → 0.53698 (**−0.030**) |
 | Top of the leaderboard | −0.001 to −0.039 |
 
-Our drop is within the range of the top teams. The gap to the top is a matter of model capacity, not of
-overfitting the public leaderboard.
+Our drop is within the range of the top teams. This suggests the gap to the top is mainly model capacity rather
+than overfitting to the public leaderboard.
 
 **Lessons:**
 - **Validate the local metric against the leaderboard early.** The V1 correction came on day 10, three days
   before the close. Under the old metric the empty-tile rule looked marginal, and so did any work on empty tiles,
   which is where the top teams invested (dedicated classifiers).
-- **Spend the compute on capacity first.** The single biggest gain came from a large backbone pretrained on
-  satellite imagery. With a fixed weekly GPU quota, the order of experiments matters as much as their content:
+- **Spend the compute on capacity first.** The largest gains came from a stronger backbone (DINOv2-S, +0.020), from 5-fold
+  ensembling across encoders and from TTA with a threshold re-tuned for it; DINOv3 ViT-L SAT added +0.007–0.009 on
+  fold 0 on top of the ensemble but came too late for all folds. With a fixed weekly GPU quota, the order of experiments matters as much as their content:
   large backbones (and both T4s) should have come before smaller variations on the existing encoders
   (orientation head, input upscaling).
 - **Fix the adoption criterion before the run.** It killed several "promising" ideas that were within noise
@@ -166,7 +167,7 @@ The data is the competition data, not included here. Place `Train.csv`, `Test.cs
 in `data/zindi/`.
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -r requirements.txt timm>=1.0.20
+python -m venv .venv && .venv/bin/pip install -r requirements.txt "timm>=1.0.20"
 .venv/bin/python -m pytest tests            # 134 tests, CPU only
 
 # Train mosaics (CV groups) and EDA
