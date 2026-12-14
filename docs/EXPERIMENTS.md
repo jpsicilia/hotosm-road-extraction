@@ -14,7 +14,7 @@ Conventions used below:
   (Freetown 92.0 %, Nairobi 4.5 %, Stellenbosch 3.5 %).
 - **V0 / V1** are two conventions for tiles where the truth and the prediction are both empty (see "The V1
   finding"). Figures before 10 Dec are V0; from 10 Dec every rule is measured in V1.
-- "Public" is the public leaderboard (~28 % of test). Private scores are TBD.
+- "Public" is the public leaderboard (~28 % of test); the private leaderboard is the other ~72 %.
 
 ## 1. Data facts (own analysis, 24 Nov)
 
@@ -129,7 +129,10 @@ would add +0.026, recovering all missed tiles +0.048.
 | **i** | h + "empty if max probability < 0.4", thr 0.15 | **0.56038** (best public) |
 | k | Trio 5 folds + TTA + E12 fold 0 (no TTA), max < 0.4, thr 0.15 | TBD (not known whether it was uploaded) |
 
-Private scores and final rank: TBD.
+| Final | Selected final submission (which of the files above: TBD) | 0.56726 (private **0.53698**) |
+
+14 submissions in total. Final private rank: **186** (subject to Zindi's review until 3 January 2027).
+Public → private drop: −0.030 (top of the leaderboard: −0.001 to −0.039).
 
 ## 6. Compute
 

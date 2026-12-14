@@ -10,17 +10,20 @@ the result and the decision (including the many experiments that failed), is in
 
 ## Result
 
-| | Score | Rank |
-| --- | --- | --- |
-| Best public leaderboard (submission i) | **0.56038** | TBD |
-| Private leaderboard | TBD | TBD |
+| | Score |
+| --- | --- |
+| Private leaderboard (final) | **0.53698**, rank **186** |
+| Public leaderboard (same submission) | 0.56726 |
+| Submissions made | 14 |
 
-Public score over time: **0.187 → 0.504 → 0.520 → 0.536 → 0.554 → 0.560**
-(starter → own U-Net at the right threshold → ensembles → test-time augmentation → empty-tile rule;
-see [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md#5-submissions-public-leaderboard)).
+The ranking is subject to Zindi's review until 3 January 2027.
 
-For context: on 10 Dec, three days before the close, rank 50 of the public leaderboard was at 0.6101 and
-first place at 0.6731. This solution did not reach the top of the leaderboard; its value is in a clean,
+Public score over time: **0.187 → 0.504 → 0.520 → 0.536 → 0.554 → 0.560 → 0.567**
+(starter → own U-Net at the right threshold → ensembles → test-time augmentation → empty-tile rule → final
+submission; see [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md#5-submissions-public-leaderboard)).
+
+This solution did not reach the top of the leaderboard (see
+[Comparison with top solutions](#comparison-with-top-solutions-and-lessons-learned)). Its value is in a clean,
 leak-free pipeline, a validated local metric and an honest record of what worked and what did not.
 
 ## The task and the metric
@@ -106,19 +109,46 @@ Each criterion was fixed **before** the run (usually "+0.003 over the current be
 | E12 | DINOv3 ViT-L/16 pretrained on satellite imagery (SAT-493M) | **Passed** (+0.007 to +0.009 with TTA on fold 0), but only fold 0 was trained before the deadline |
 | E14–E16 | Soft centre-line second head; no city weights; DINOv3 + ResNet-34 branch | Implemented and tested on CPU, not run |
 
-## Lessons learned
+## Comparison with top solutions and lessons learned
 
-- **Validate the local metric against the leaderboard early.** The V1 correction came three days before the
-  close. Earlier, it would have changed which ideas were tried.
+**What the top solutions did differently** (as shared by the top teams after the close):
+- **Large backbones:** DINOv2-L, DINOv3 ViT-L SAT, EVA02-L and ConvNeXt-L.
+- **Dedicated classifiers for empty tiles.**
+- **Pretraining on SpaceNet.**
+
+**What we did:**
+- **Small backbones:** ResNet-34, ConvNeXt-S and DINOv2-S, trained on a single T4 per session, while Kaggle
+  offers two.
+- **One large model, too late:** our only large backbone, DINOv3 ViT-L SAT (E12), was tried three days before the
+  close. It passed its rule (+0.007 to +0.009 on fold 0), but only one fold could be trained.
+- **A miscalibrated local metric until day 10:** it ignored tiles that were correctly predicted empty, and was
+  only corrected (V1) on 10 Dec.
+- **SpaceNet as mixed-in data, not as pretraining:** used as 31 % of each batch (E10), it did not help.
+
+**Public → private drop:**
+
+| | Public → private |
+| --- | --- |
+| This solution | 0.56726 → 0.53698 (**−0.030**) |
+| Top of the leaderboard | −0.001 to −0.039 |
+
+Our drop is within the range of the top teams. The gap to the top is a matter of model capacity, not of
+overfitting the public leaderboard.
+
+**Lessons:**
+- **Validate the local metric against the leaderboard early.** The V1 correction came on day 10, three days
+  before the close. Under the old metric the empty-tile rule looked marginal, and so did any work on empty tiles,
+  which is where the top teams invested (dedicated classifiers).
+- **Spend the compute on capacity first.** The single biggest gain came from a large backbone pretrained on
+  satellite imagery. With a fixed weekly GPU quota, the order of experiments matters as much as their content:
+  large backbones (and both T4s) should have come before smaller variations on the existing encoders
+  (orientation head, input upscaling).
 - **Fix the adoption criterion before the run.** It killed several "promising" ideas that were within noise
-  (E10, E11, weights, post-processing), and it kept the leaderboard from being used for model selection.
+  (E10, E11, ensemble weights, post-processing), and kept the public leaderboard out of model selection.
 - **Most of the score came from the model, not from post-processing.** After the threshold and the empty-tile
   rule, 1,680 post-processing configurations moved the score by +0.00001.
-- **The biggest single gain came late:** a large backbone pretrained on satellite imagery (DINOv3 SAT-493M). With
-  a fixed weekly GPU quota, the order of experiments matters as much as their content. It should have been tried
-  before the smaller variations on the existing encoders.
-- **Leak-free CV with grouped mosaics** made the local scores believable: the out-of-fold numbers and the public
-  leaderboard moved together.
+- **Leak-free CV with grouped mosaics** made the local scores believable: out-of-fold numbers and the public
+  leaderboard moved together, and the public → private drop was in line with the top teams'.
 
 ## Compute budget
 
