@@ -1,10 +1,28 @@
+# Environments and caches
 .venv/
-data/
-outputs/
-*.zip
 __pycache__/
 .pytest_cache/
 build/
+
+# Competition data, derived data and run outputs (never committed)
+data/
+outputs/
+*.zip
+*.npz
+
+# Model weights and checkpoints
 *.pt
-.claude/settings.local.json
+*.pth
+*.ckpt
+*.safetensors
+
+# Credentials (Kaggle, Hugging Face, environment files)
 kaggle.json
+.kaggle/
+access_token
+access_token.txt
+.env
+.env.*
+*.pem
+*.key
+.claude/settings.local.json

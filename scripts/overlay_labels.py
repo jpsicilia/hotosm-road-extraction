@@ -5,7 +5,7 @@ del zip (no hace falta descomprimir el giga de imágenes). Sirve para RQ3: ¿la 
 sobre la vía, o está corrida?
 
 Uso (en tu PC):
-  python3 overlay_labels.py --zip ~/Descargas/"HOTOSM_Train(2).zip" \
+  python3 overlay_labels.py --zip path/to/HOTOSM_Train.zip \
       --out ~/proyectos/hotosm-road-extraction/outputs/overlays
 
 Requiere: pip install pillow shapely

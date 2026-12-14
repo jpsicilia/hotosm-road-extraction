@@ -1,0 +1,225 @@
+# Road centreline extraction from aerial imagery — HOTOSM African Highway Segmentation (Zindi, 2026)
+
+My solution to the [HOTOSM African Highway Segmentation](https://zindi.world/competitions/hotosm-african-highway-segmentation)
+challenge on Zindi: given a 256 × 256 px aerial tile (≈ 0.3 m/px) from Freetown, Nairobi or Stellenbosch,
+predict the road **centrelines** as vector polylines.
+
+This README is a summary. The full experiment log, with every hypothesis, the criterion fixed before each run,
+the result and the decision (including the many experiments that failed), is in
+[`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md).
+
+## Result
+
+| | Score | Rank |
+| --- | --- | --- |
+| Best public leaderboard (submission i) | **0.56038** | TBD |
+| Private leaderboard | TBD | TBD |
+
+Public score over time: **0.187 → 0.504 → 0.520 → 0.536 → 0.554 → 0.560**
+(starter → own U-Net at the right threshold → ensembles → test-time augmentation → empty-tile rule;
+see [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md#5-submissions-public-leaderboard)).
+
+For context: on 10 Dec, three days before the close, rank 50 of the public leaderboard was at 0.6101 and
+first place at 0.6731. This solution did not reach the top of the leaderboard; its value is in a clean,
+leak-free pipeline, a validated local metric and an honest record of what worked and what did not.
+
+## The task and the metric
+
+- **Input:** RGB tiles of 256 × 256 px. Train: 7,246 tiles with labels; test: 4,548 tiles.
+- **Output:** one WKT `MULTILINESTRING` per tile in pixel coordinates (or `MULTILINESTRING EMPTY`).
+- **Official metric:** `0.5 · F1 + 0.3 · APLS + 0.2 · TOPO`
+  - **F1:** buffered centreline F1 (micro over line lengths, 1 m buffer: about 3.4 px).
+  - **APLS:** path-length similarity of the road graph (connectivity).
+  - **TOPO:** topology score.
+
+  The APLS and TOPO parameters were never published, so locally they are approximations (`src/roadseg/metric.py`).
+- **Labels** are OpenStreetMap lines clipped to the tile. They are incomplete (many alleys unlabelled) and
+  23.7 % of the train tiles contain no road at all.
+
+## Approach
+
+1. **EDA** (`scripts/eda_csv.py`).
+   - `metres_per_pixel` identifies the city: the test set is 92 % Freetown.
+   - The starter's 128 px round trip shifts lines by ~0.6 px, which matters with a 3.4 px buffer.
+2. **Validation without leakage.** Neighbouring train tiles were stitched back into mosaics by matching the label
+   lines that cross shared borders (`scripts/adjacency.py`: 3,452 tiles in 750 mosaics). Cross-validation is a
+   5-fold `StratifiedGroupKFold` with mosaics as groups, so neighbouring tiles never fall on both sides of a split.
+3. **Targets and vectorisation.**
+   - The model learns 5 px bands drawn symmetrically around the label lines, at the native 256 px.
+   - Its probabilities are thresholded and skeletonised, then each trace is re-centred to sub-pixel accuracy
+     along its normal. In the round-trip test this is unbiased (+0.02 px vs −0.6 px for the starter).
+   - Traces that meet at a junction share their refined end point, so the road graph stays connected.
+4. **Models** (U-Net style segmentation, BCE + Dice, AdamW + one-cycle, fixed seeds):
+   - ResNet-34 U-Net (torchvision ImageNet weights);
+   - ConvNeXt-Small U-Net (ImageNet-22k → 1k);
+   - DINOv2 ViT-S/14 at 448 px with a light decoder and shallow full-resolution CNN skips.
+5. **Ensemble.** 5 folds per encoder × 3 encoders, with **8-way dihedral test-time augmentation**, averaged with
+   equal weights. Weighted averages never beat equal weights by the required margin.
+6. **Post-processing on the probability maps:**
+   - pixel threshold 0.15, chosen on the out-of-fold predictions;
+   - **empty-tile rule:** a tile whose maximum probability is below 0.4 is predicted empty.
+
+   Gap closing, spur pruning, component filters, per-city thresholds and per-city shifts were all tested and
+   rejected.
+
+### The finding that mattered most: the local metric (V1)
+
+My local metric initially **skipped** tiles where both the truth and the prediction are empty, because APLS and
+TOPO are undefined there (V0). Scoring those tiles as perfect (V1, the SpaceNet convention) tracked the public
+leaderboard much more closely:
+
+| Submission | Local V0 | Local V1 | Public |
+| --- | --- | --- | --- |
+| g: 3 encoders × 5 folds + TTA, thr 0.15 | 0.5153 | 0.5589 | 0.5542 |
+| f: same, thr 0.10 | 0.5124 | 0.5539 | 0.5540 |
+| ResNet-34, thr 0.05 | 0.4775 | 0.5240 | 0.5045 |
+
+V1 then predicted the effect of the empty-tile rule: **+0.0064 expected, +0.0054 observed** on the public
+leaderboard. Under V0 the same rule looked marginal (+0.0027).
+
+The lesson: a metric that does not reward correctly empty predictions undervalues everything that empties tiles,
+and almost a quarter of the tiles are empty.
+
+## Experiments at a glance
+
+Each criterion was fixed **before** the run (usually "+0.003 over the current best on the local metric").
+
+| ID | Idea | Outcome |
+| --- | --- | --- |
+| E00 | Official starter | Public 0.187 |
+| E01 | Perfect masks through the starter vectoriser | Systematic −0.6 px shift → own sub-pixel vectoriser |
+| E04 | ResNet-34 U-Net, 256 px, 30 epochs | First model; public 0.504 at threshold 0.05 |
+| E05 | Threshold / post-processing tuning | Low threshold helps; post-processing ≤ +0.001, off |
+| E06 | DINOv2 ViT-S/14, 448 px | **Adopted** (+0.020 over E04) |
+| E07 | ConvNeXt-Small | Not better alone; **adopted** as ensemble member (+0.017) |
+| — | 5 folds × 3 encoders, equal weights | **Adopted** |
+| TTA | 8-way dihedral test-time augmentation | **Adopted** (public 0.554) |
+| E09 | Multitask road-orientation head (Batra et al., 2019) | Rejected: F1 up, APLS down |
+| E10 | SpaceNet 3 Roads as extra training data (31 % of each batch) | Rejected: no net gain |
+| E11 | Input upscaled ×2 (512 px) | Rejected |
+| — | E10 + E11 as extra ensemble members | Rejected (+0.002 < +0.003) |
+| Diag. | Error breakdown by empty / non-empty tiles → V1 metric, max-probability rule | **Adopted** (public 0.560) |
+| — | Vectorising stitched mosaics | Rejected (+0.001), and would need neighbouring test tiles |
+| E13 | Empty-tile classifier on probability features | Rejected: the max probability alone is as good (AUC 0.940) |
+| — | 1,680-config post-processing search, nested CV | Rejected (+0.00001): already at the optimum |
+| — | Per-city threshold and line shift | Rejected (+0.0006) |
+| E12 | DINOv3 ViT-L/16 pretrained on satellite imagery (SAT-493M) | **Passed** (+0.007 to +0.009 with TTA on fold 0), but only fold 0 was trained before the deadline |
+| E14–E16 | Soft centre-line second head; no city weights; DINOv3 + ResNet-34 branch | Implemented and tested on CPU, not run |
+
+## Lessons learned
+
+- **Validate the local metric against the leaderboard early.** The V1 correction came three days before the
+  close. Earlier, it would have changed which ideas were tried.
+- **Fix the adoption criterion before the run.** It killed several "promising" ideas that were within noise
+  (E10, E11, weights, post-processing), and it kept the leaderboard from being used for model selection.
+- **Most of the score came from the model, not from post-processing.** After the threshold and the empty-tile
+  rule, 1,680 post-processing configurations moved the score by +0.00001.
+- **The biggest single gain came late:** a large backbone pretrained on satellite imagery (DINOv3 SAT-493M). With
+  a fixed weekly GPU quota, the order of experiments matters as much as their content. It should have been tried
+  before the smaller variations on the existing encoders.
+- **Leak-free CV with grouped mosaics** made the local scores believable: the out-of-fold numbers and the public
+  leaderboard moved together.
+
+## Compute budget
+
+- All training ran on Kaggle notebooks: one NVIDIA Tesla T4 per session, 30 GPU-hours per week, at most two
+  sessions at a time. The laptop used for development has no CUDA GPU, so local work was code, tests and CPU
+  analysis of saved probabilities.
+- Recorded GPU time is ≥ 18 h. That figure covers the DINOv2 folds 1–4 (7.6 h), E12 (2.1 h), E10 (1.9 h), E11
+  (1.8 h), ConvNeXt fold 0 (1.6 h), E09 (1.0 h) and four TTA kernels.
+- The total, including runs whose time was not logged, is TBD. Details are in
+  [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md#6-compute).
+
+## Reproducing
+
+The data is the competition data, not included here. Place `Train.csv`, `Test.csv` and `SampleSubmission.csv`
+in `data/zindi/`.
+
+```bash
+python -m venv .venv && .venv/bin/pip install -r requirements.txt timm>=1.0.20
+.venv/bin/python -m pytest tests            # 134 tests, CPU only
+
+# Train mosaics (CV groups) and EDA
+.venv/bin/python scripts/adjacency.py --train data/zindi/Train.csv --test data/zindi/Test.csv --out data/derived
+.venv/bin/python scripts/eda_csv.py --train data/zindi/Train.csv --test data/zindi/Test.csv \
+    --sample data/zindi/SampleSubmission.csv --out data/derived
+```
+
+Training runs on Kaggle (see [`kaggle/README.md`](kaggle/README.md)):
+
+1. `bash kaggle/upload_src.sh` packages `src/roadseg` and the mosaic file as a private Kaggle dataset, tagged with
+   the git commit.
+2. `python kaggle/make_notebook.py --mode <mode>` writes a self-contained notebook and its `kernel-metadata.json`
+   under `kaggle/notebook_<mode>/`. Main modes:
+   - `full` (ResNet-34 fold 0), `convnext`, `dinov2`;
+   - `folds_resnet34`, `folds_convnext`, `folds_dinov2` (folds 1–4);
+   - `tta_rc`, `tta_dinov2_b` (TTA for the 15 fold models);
+   - `e12` (DINOv3).
+3. Push it with `kaggle kernels push -p kaggle/notebook_<mode>`, then download its outputs.
+
+   Every notebook checks the fold partition, logs the code version and saves validation and test probabilities.
+   The TTA kernels verify that each checkpoint reproduces its saved validation probabilities.
+
+Offline, on CPU, from the saved probabilities:
+
+```bash
+.venv/bin/python scripts/oof_probs.py --out oof.npz fold0.npz fold1.npz fold2.npz fold3.npz fold4.npz  # OOF
+.venv/bin/python scripts/ensemble_probs.py --out ens.npz a.npz b.npz c.npz
+.venv/bin/python scripts/diagnose_empty.py --probs ens.npz --out-dir outputs/diag   # V0/V1, tile groups, rules
+.venv/bin/python scripts/submission_from_probs.py --probs test_ens.npz --threshold 0.15 \
+    --empty-if-max-below 0.4 --out submission.csv
+```
+
+Seeds are fixed (`--seed 42`). Note that the fold assignment depends on the scikit-learn version. The Kaggle
+image used here gives validation folds of 1,470 / 1,370 / 1,355 / 1,589 / 1,462 tiles, and the fold kernels
+assert that partition before training.
+
+## Repository layout
+
+```
+src/roadseg/      the package
+  config.py         constants (tile size, band width, city mix)
+  geometry.py       WKT parsing, symmetric band masks, centre-line maps
+  cv.py             grouped, stratified folds (D2)
+  dataset.py        tiles, augmentations, city-weighted sampling
+  model.py          U-Net ResNet-34 / ConvNeXt-S, DINOv2 / DINOv3 segmentation heads
+  train.py          training loop, validation with the challenge F1, time guard
+  predict.py        inference, threshold search, probability files
+  tta.py            8-way TTA with checkpoint verification
+  vectorize.py      skeletonisation, sub-pixel centring, optional post-processing
+  metric.py         buffered F1 (as specified) and APPROXIMATE APLS / TOPO
+  submission.py     writing and validating the submission CSV
+  spacenet.py       SpaceNet 3 tile preparation (E10)
+  bench.py          GPU timing benchmark
+scripts/          EDA, mosaics, offline tuning, ensembles, diagnosis, submissions
+tests/            pytest suite (CPU)
+kaggle/           notebook generator, generated notebooks, code upload script
+docs/EXPERIMENTS.md   full experiment log
+```
+
+## Licences and attribution
+
+- **Code:** MIT (see [`LICENSE`](LICENSE)).
+- **Competition data** (not redistributed here): HOTOSM fAIr-Guru highways, via Zindi.
+  - Imagery via OpenAerialMap and the Humanitarian OpenStreetMap Team, CC BY 4.0
+    ([source](https://huggingface.co/datasets/hotosm/fAIr-guru-td-highways)).
+  - Road data © OpenStreetMap contributors, ODbL ([copyright](https://www.openstreetmap.org/copyright)).
+
+  This is as stated in the `ATTRIBUTION.txt` shipped with the competition data. The source dataset was not used
+  for anything beyond the competition files.
+- **Pretrained weights** (all openly downloadable without licence acceptance; each declared on the competition
+  forum before use):
+  - torchvision ResNet-34 ImageNet: BSD-3-Clause.
+  - ConvNeXt-Small `convnext_small.fb_in22k_ft_in1k` (ConvNeXt V1): MIT (facebookresearch/ConvNeXt).
+  - DINOv2 ViT-S/14 `vit_small_patch14_dinov2.lvd142m`: Apache 2.0.
+  - DINOv3 ViT-L/16 SAT-493M `vit_large_patch16_dinov3.sat493m` (E12; also in submission k, whose upload is
+    TBD): DINOv3 License (Meta). The timm copy downloads without a token.
+- **External data:** SpaceNet 3 Roads (Khartoum, Shanghai, Las Vegas), CC BY-SA 4.0, used in E10 only (not in the
+  final submissions).
+
+## Acknowledgements
+
+The code was developed with the help of Claude Code (Anthropic) as a programming assistant. The research decisions
+were mine: what to test, the adoption criterion fixed before each experiment, and which submissions to make.
+
+Thanks to HOTOSM and Zindi for the challenge, and to the OpenStreetMap and OpenAerialMap communities for the data.
