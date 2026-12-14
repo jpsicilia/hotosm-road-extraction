@@ -261,8 +261,9 @@ docs/EXPERIMENTS.md   full experiment log
     - road labels © OpenStreetMap contributors, **ODbL** ([copyright](https://www.openstreetmap.org/copyright)).
 
   The source dataset was only linked for attribution; it was never used for training or for test labels.
-- **Pretrained weights** (all openly downloadable without licence acceptance; each declared on the competition
-  forum before use):
+- **Declarations:** All pretrained weights and external data were declared on the competition forum,
+  in the thread 'Pretrained model disclosure (Pablo_Sicilia)': ResNet-34 and DINOv2-S on 4 Dec, ConvNeXt-S on 6 Dec, SpaceNet 3 on 8 Dec, DINOv3 on 10 Dec.
+- **Pretrained weights** (all openly downloadable without licence acceptance):
   - torchvision ResNet-34 ImageNet: BSD-3-Clause.
   - ConvNeXt-Small `convnext_small.fb_in22k_ft_in1k` (ConvNeXt V1): MIT (facebookresearch/ConvNeXt).
   - DINOv2 ViT-S/14 `vit_small_patch14_dinov2.lvd142m`: Apache 2.0.

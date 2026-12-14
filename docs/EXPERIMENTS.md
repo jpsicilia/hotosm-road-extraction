@@ -36,7 +36,7 @@ Conventions used below:
 | D2 | Validation: `StratifiedGroupKFold`, 5 folds, groups = the train mosaics (so neighbouring tiles never sit on both sides of a split), stratified by city. Fold 0 day to day, all 5 folds to pick finals and thresholds. |
 | D5 | Train and predict at the native 256 px (the starter's 128 px round trip shifts lines by ~0.5 px). |
 | D6 | City sampling weights (Freetown 0.95, Nairobi 2.3, Stellenbosch 2.4); dihedral and colour augmentation. |
-| D7 | Only openly available pretrained weights that need no licence acceptance, each declared on the competition forum before use: torchvision ResNet-34, ConvNeXt-Small V1, DINOv2 ViT-S/14, later DINOv3 ViT-L/16 SAT-493M (timm copy, verified to download without a token). Never ConvNeXt-V2 (non-commercial weights). |
+| D7 | Only openly available pretrained weights that need no licence acceptance: torchvision ResNet-34, ConvNeXt-Small V1, DINOv2 ViT-S/14, later DINOv3 ViT-L/16 SAT-493M (timm copy, verified to download without a token). Never ConvNeXt-V2 (non-commercial weights). All pretrained weights and external data were declared on the competition forum, in the thread 'Pretrained model disclosure (Pablo_Sicilia)': ResNet-34 and DINOv2-S on 4 Dec, ConvNeXt-S on 6 Dec, SpaceNet 3 on 8 Dec, DINOv3 on 10 Dec. The first post (4 Dec, 09:42) declared ResNet-34 (torchvision ImageNet weights) and DINOv2-S; each later entry is a reply in the same thread. |
 | Rules | No test-label leakage: never geolocate test tiles, never use OSM or the source dataset for test, no pseudo-labels on test, no neighbouring test tiles as inference context. All seeds fixed. |
 
 ## 3. Experiments
