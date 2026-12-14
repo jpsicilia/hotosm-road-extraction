@@ -175,7 +175,29 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt timm>=1.0.20
     --sample data/zindi/SampleSubmission.csv --out data/derived
 ```
 
-Training runs on Kaggle (see [`kaggle/README.md`](kaggle/README.md)):
+Training runs on Kaggle (see [`kaggle/README.md`](kaggle/README.md)).
+
+
+**Before the first run, create your own Kaggle datasets.** The notebooks expect the competition data and this code as
+Kaggle datasets in *your* account. The competition data is not redistributed, here or on Kaggle: download it from
+Zindi and upload it yourself as **private** Kaggle datasets.
+
+- **Data layout:** each data dataset must contain a folder named `zindi/` holding `images/` and the CSV files.
+  The notebooks search `/kaggle/input/**/zindi/images`, merge every folder they find, and check that there are
+  11,794 images plus `Train.csv` and `Test.csv`. One dataset with everything also works, as do two (train and
+  test).
+- **Names to change:**
+  - `kaggle/make_notebook.py`:
+    - `OWNER = "pablosicilia"` → your Kaggle username;
+    - the slugs in `DATASETS` (`road-extrension-data-train`, `road-extension-data-test`) → your data datasets.
+  - `kaggle/upload_src.sh`: the dataset id `pablosicilia/hotosm-roadseg-src` (three places) → `<you>/hotosm-roadseg-src`.
+
+  Kernel names (`<OWNER>/hotosm-roadseg-<mode>`) follow `OWNER` automatically.
+- **Regenerate before pushing:** the notebooks committed under `kaggle/notebook_*/` keep the original names, so
+  regenerate them after the change. The TTA and ensemble modes read the outputs of earlier kernels (for example
+  `hotosm-roadseg-folds-dinov2`), so run the training kernels first, under your account.
+
+Then, for each run:
 
 1. `bash kaggle/upload_src.sh` packages `src/roadseg` and the mosaic file as a private Kaggle dataset, tagged with
    the git commit.
