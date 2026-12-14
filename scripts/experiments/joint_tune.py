@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Joint re-tuning of the vectoriser post-processing in V1, nested out-of-fold (CPU), Pablo 10 Dec.
 
-    .venv/bin/python scripts/joint_tune.py --out-dir outputs/joint_tune
+    .venv/bin/python scripts/experiments/joint_tune.py --out-dir outputs/joint_tune
 
 Grid: pixel threshold x empty-if-max-below x drop connected parts < L m x empty-if-predicted-length < Lt m x gap closing
 (max gap px, minimum probability along the bridge). Every tile is vectorised once per threshold; gap closing and the
@@ -24,7 +24,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import diagnose_empty as de  # noqa: E402

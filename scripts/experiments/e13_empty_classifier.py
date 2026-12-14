@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """E13: tile classifier empty / with roads on out-of-fold TTA probabilities of the trio (CPU).
 
-    .venv/bin/python scripts/e13_empty_classifier.py --out-dir outputs/e13
+    .venv/bin/python scripts/experiments/e13_empty_classifier.py --out-dir outputs/e13
 
 Criterion (Pablo, 10 Dec, fixed BEFORE running): adopted if it beats the simple rule "tile empty if max probability
 < 0.4" by >= 0.003 in V1 combined~ (both-empty tile = 1 in APLS and TOPO), out-of-fold on the 5 folds.
@@ -34,7 +34,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 from roadseg.predict import load_probs, load_truths, truths_for  # noqa: E402
 

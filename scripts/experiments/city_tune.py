@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Per-city pixel threshold and (dx, dy) shift of the predicted lines, V1, nested out-of-fold (CPU), Pablo 10 Dec.
 
-    .venv/bin/python scripts/city_tune.py --out-dir outputs/city_tune
+    .venv/bin/python scripts/experiments/city_tune.py --out-dir outputs/city_tune
 
 Base: OOF TTA trio, empty if max < 0.4, thr 0.15, no shift. Per city, the threshold (0.125-0.20) and a shift of the
 vectorised lines (dx, dy in -0.5 .. +1.0 px, then clipped to the tile frame) are chosen on the 4 training folds of each
@@ -22,7 +22,7 @@ import numpy as np
 import shapely
 from shapely import affinity
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 from joint_tune import Scorer  # noqa: E402

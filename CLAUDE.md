@@ -41,10 +41,13 @@ Technical context for working on this repository. The project history and every 
   train, predict, tta, vectorize, metric, submission, spacenet, bench.
 - Vectoriser: Zhang–Suen skeleton + sub-pixel centring along the normal (round-trip shift must stay < 0.05 px);
   traces sharing a junction share their refined end point (otherwise the graph disconnects).
-- `scripts/`: EDA (`eda_csv.py`), train mosaics (`adjacency.py`), offline tuning and diagnosis (`tune_offline.py`,
-  `diagnose_empty.py`, `joint_tune.py`, `city_tune.py`, `e13_empty_classifier.py`), ensembles (`ensemble_probs.py`,
-  `oof_probs.py`, `weight_search.py`), submissions (`submission_from_probs.py`).
-- `kaggle/make_notebook.py --mode <mode>` generates a notebook per run; `kaggle/upload_src.sh` uploads the code
+- `scripts/` (main pipeline): EDA (`eda_csv.py`), train mosaics (`adjacency.py`), offline tuning and diagnosis
+  (`tune_offline.py`, `diagnose_empty.py`), ensembles (`ensemble_probs.py`, `oof_probs.py`, `weight_search.py`),
+  submissions (`submission_from_probs.py`).
+- `scripts/experiments/`: one-off experiment scripts (`e01_round_trip.py`, `e13_empty_classifier.py`,
+  `joint_tune.py`, `city_tune.py`, `edge_mosaic.py`, `mosaic_vectorize.py`, `overlay_labels.py`). They compute
+  `ROOT` three levels up and import `diagnose_empty` from `scripts/`.
+- `kaggle/make_notebook.py --mode <mode>` generates a notebook per run into `kaggle/notebook*/` (not versioned); `kaggle/upload_src.sh` uploads the code
   as a private dataset tagged with the git commit. Fold assignment depends on the scikit-learn version; the
   fold kernels assert the partition 1470/1370/1355/1589/1462.
 - Tests: `.venv/bin/python -m pytest tests`.

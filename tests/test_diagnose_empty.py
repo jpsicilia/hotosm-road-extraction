@@ -54,7 +54,7 @@ def test_close_gaps_needs_probability_along_the_bridge():
 
 def test_mosaic_clip_shifts_lines_into_each_tile():
     spec2 = importlib.util.spec_from_file_location(
-        "mosaic_vectorize", os.path.join(os.path.dirname(__file__), "..", "scripts", "mosaic_vectorize.py"))
+        "mosaic_vectorize", os.path.join(os.path.dirname(__file__), "..", "scripts", "experiments", "mosaic_vectorize.py"))
     mv = importlib.util.module_from_spec(spec2)
     spec2.loader.exec_module(mv)
     g = MultiLineString([LineString([(100, 128), (400, 128)])])  # crosses from tile (0,0) into tile (1,0)

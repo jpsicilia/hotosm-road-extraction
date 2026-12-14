@@ -26,3 +26,7 @@ access_token.txt
 *.pem
 *.key
 .claude/settings.local.json
+
+# Generated Kaggle notebooks (regenerate with python kaggle/make_notebook.py --mode <mode>)
+kaggle/notebook/
+kaggle/notebook_*/

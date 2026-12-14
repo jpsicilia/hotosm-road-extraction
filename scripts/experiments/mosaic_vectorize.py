@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Vectorise whole train mosaics instead of single tiles (out-of-fold), then clip back to tiles and score per tile.
 
-    .venv/bin/python scripts/mosaic_vectorize.py --probs outputs/oof/rcd_5f_tta.npz --out-dir outputs/mosaic_vec
+    .venv/bin/python scripts/experiments/mosaic_vectorize.py --probs outputs/oof/rcd_5f_tta.npz --out-dir outputs/mosaic_vec
 
 Hypothesis (Pablo, 10 Dec): tracing each 256 px tile alone cuts roads at the tile borders (the skeleton stops short of
 the edge, short pieces near the border are dropped), which costs APLS / TOPO. Here the probabilities of every mosaic
@@ -31,7 +31,7 @@ import shapely
 from PIL import Image
 from shapely.geometry import LineString, MultiLineString
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
 from roadseg.metric import apls_tile, tile_counts, topo_tile  # noqa: E402

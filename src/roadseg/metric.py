@@ -12,7 +12,7 @@ parameters adapted to 256 px tiles (see the section header further down). Do not
 the leaderboard metric; use them to compare our own variants and to pick thresholds.
 
 `shift_terms` / `estimate_shift` are the systematic-offset estimator from E01
-(scripts/e01_round_trip.py), unchanged except for packaging.
+(scripts/experiments/e01_round_trip.py), unchanged except for packaging.
 """
 from __future__ import annotations
 
@@ -83,7 +83,7 @@ def weighted_total(per_city_f1: dict[str, float], mix: dict[str, float] = TEST_C
     return sum(per_city_f1[c] * w[c] for c in w) / s if s else 0.0
 
 
-# ---------- systematic shift estimator (from scripts/e01_round_trip.py) ----------
+# ---------- systematic shift estimator (from scripts/experiments/e01_round_trip.py) ----------
 def shift_terms(gt, pr, radius):
     """A = sum n n^T, b = sum e n to estimate the systematic shift of pr with respect to gt.
 

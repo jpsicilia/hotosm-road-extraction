@@ -193,8 +193,8 @@ Zindi and upload it yourself as **private** Kaggle datasets.
   - `kaggle/upload_src.sh`: the dataset id `pablosicilia/hotosm-roadseg-src` (three places) → `<you>/hotosm-roadseg-src`.
 
   Kernel names (`<OWNER>/hotosm-roadseg-<mode>`) follow `OWNER` automatically.
-- **Regenerate before pushing:** the notebooks committed under `kaggle/notebook_*/` keep the original names, so
-  regenerate them after the change. The TTA and ensemble modes read the outputs of earlier kernels (for example
+- **Generate the notebooks after the change:** they are not versioned; `make_notebook.py` writes them with your
+  names. The TTA and ensemble modes read the outputs of earlier kernels (for example
   `hotosm-roadseg-folds-dinov2`), so run the training kernels first, under your account.
 
 Then, for each run:
@@ -202,7 +202,8 @@ Then, for each run:
 1. `bash kaggle/upload_src.sh` packages `src/roadseg` and the mosaic file as a private Kaggle dataset, tagged with
    the git commit.
 2. `python kaggle/make_notebook.py --mode <mode>` writes a self-contained notebook and its `kernel-metadata.json`
-   under `kaggle/notebook_<mode>/`. Main modes:
+   under `kaggle/notebook_<mode>/` (`kaggle/notebook/` for `smoke` and `full`). Main modes (all of them are listed
+   in [`kaggle/README.md`](kaggle/README.md)):
    - `full` (ResNet-34 fold 0), `convnext`, `dinov2`;
    - `folds_resnet34`, `folds_convnext`, `folds_dinov2` (folds 1–4);
    - `tta_rc`, `tta_dinov2_b` (TTA for the 15 fold models);
@@ -243,9 +244,11 @@ src/roadseg/      the package
   submission.py     writing and validating the submission CSV
   spacenet.py       SpaceNet 3 tile preparation (E10)
   bench.py          GPU timing benchmark
-scripts/          EDA, mosaics, offline tuning, ensembles, diagnosis, submissions
+scripts/          main pipeline: EDA, mosaics, offline tuning, ensembles, diagnosis, submissions
+  experiments/      one-off scripts for single experiments (E01, E13, joint and per-city tuning,
+                    mosaic vectorisation, edge mosaics, label overlays)
 tests/            pytest suite (CPU)
-kaggle/           notebook generator, generated notebooks, code upload script
+kaggle/           notebook generator and code upload script (notebooks are generated, not versioned)
 docs/EXPERIMENTS.md   full experiment log
 ```
 

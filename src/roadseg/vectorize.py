@@ -1,7 +1,7 @@
 """Mask -> MultiLineString in tile pixel coordinates.
 
 `thin_mask` and `paths` are copied verbatim from the Zindi starter notebook (cell 10), via
-scripts/e01_round_trip.py. `vectorize` follows the starter's predict_geometry (cell 11) at 256 px,
+scripts/experiments/e01_round_trip.py. `vectorize` follows the starter's predict_geometry (cell 11) at 256 px,
 without the 128 px round trip (D5).
 """
 from __future__ import annotations

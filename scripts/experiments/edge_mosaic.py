@@ -2,9 +2,9 @@
 """Rebuild mosaics from IMAGE edges only (no labels): for test, where the label-based mosaics of
 scripts/adjacency.py cannot be built. Validated on train against those label-based mosaics.
 
-    .venv/bin/python scripts/edge_mosaic.py --images data/img_train/zindi/images --csv data/zindi/Train.csv \
+    .venv/bin/python scripts/experiments/edge_mosaic.py --images data/img_train/zindi/images --csv data/zindi/Train.csv \
         --check-mosaic data/derived/train_mosaic.csv
-    .venv/bin/python scripts/edge_mosaic.py --images data/img_test/zindi/images --csv data/zindi/Test.csv
+    .venv/bin/python scripts/experiments/edge_mosaic.py --images data/img_test/zindi/images --csv data/zindi/Test.csv
 
 Pairs: the last pixel column of tile A against the first column of tile B (horizontal), last row against first row
 (vertical), same city (mpp band). Accepted when B is A's nearest edge AND A is B's (mutual), the RMS difference per
@@ -26,7 +26,7 @@ import pandas as pd
 from PIL import Image
 from sklearn.neighbors import NearestNeighbors
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 from roadseg.config import city_of  # noqa: E402
 
