@@ -106,7 +106,7 @@ Each criterion was fixed **before** the run (usually "+0.003 over the current be
 | E13 | Empty-tile classifier on probability features | Rejected: the max probability alone is as good (AUC 0.940) |
 | — | 1,680-config post-processing search, nested CV | Rejected (+0.00001): already at the optimum |
 | — | Per-city threshold and line shift | Rejected (+0.0006) |
-| E12 | DINOv3 ViT-L/16 pretrained on satellite imagery (SAT-493M) | **Passed** (+0.007 to +0.009 with TTA on fold 0), but only fold 0 was trained before the deadline |
+| E12 | DINOv3 ViT-L/16 pretrained on satellite imagery (SAT-493M) | **Passed** (+0.007 to +0.009 with TTA on fold 0), but folds 1–4, prepared for the quota refresh of 11 Dec, were never launched before the deadline |
 | E14–E16 | Soft centre-line second head; no city weights; DINOv3 + ResNet-34 branch | Implemented and tested on CPU, not run |
 
 ## Comparison with top solutions and lessons learned
@@ -120,7 +120,7 @@ Each criterion was fixed **before** the run (usually "+0.003 over the current be
 - **Small backbones:** ResNet-34, ConvNeXt-S and DINOv2-S, trained on a single T4 per session, while Kaggle
   offers two.
 - **One large model, too late:** our only large backbone, DINOv3 ViT-L SAT (E12), was tried three days before the
-  close. It passed its rule (+0.007 to +0.009 on fold 0), but only one fold could be trained.
+  close. It passed its rule (+0.007 to +0.009 on fold 0), but folds 1–4, prepared for the quota refresh of 11 Dec, were never launched before the deadline.
 - **A miscalibrated local metric until day 10:** it ignored tiles that were correctly predicted empty, and was
   only corrected (V1) on 10 Dec.
 - **SpaceNet as mixed-in data, not as pretraining:** used as 31 % of each batch (E10), it did not help.
@@ -156,9 +156,8 @@ than overfitting to the public leaderboard.
 - All training ran on Kaggle notebooks: one NVIDIA Tesla T4 per session, 30 GPU-hours per week, at most two
   sessions at a time. The laptop used for development has no CUDA GPU, so local work was code, tests and CPU
   analysis of saved probabilities.
-- Total GPU time: **≈ 29 h (estimate)**, from the Kaggle quota counter read after runs (23.7 h + 4.6 h over
-  two quota windows, plus 0.25 h). Per-run times logged directly add up to ≥ 18 h; the E04 and smoke runs of
-  4 Dec were not logged and are not included. Details in
+- Total GPU time: **≈ 32 h (estimate)**, from the Kaggle quota counter read after runs, over three quota
+  windows: 3.14 h, 23.7 h, and 4.6 h + 0.25 h. Per-run times logged directly add up to ≥ 18 h. Details in
   [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md#6-compute).
 
 ## Reproducing

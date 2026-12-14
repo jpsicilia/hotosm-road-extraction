@@ -14,7 +14,7 @@ Conventions used below:
   (Freetown 92.0 %, Nairobi 4.5 %, Stellenbosch 3.5 %).
 - **V0 / V1** are two conventions for tiles where the truth and the prediction are both empty (see "The V1
   finding"). Figures before 10 Dec are V0; from 10 Dec every rule is measured in V1.
-- "Public" is the public leaderboard (~28 % of test); the private leaderboard is the other ~72 %.
+- "Public" is the public leaderboard: the public leaderboard is a subset of the test set; the private leaderboard is the rest.
 
 ## 1. Data facts (own analysis, 24 Nov)
 
@@ -61,7 +61,7 @@ Conventions used below:
 | E13 | 10 Dec | Classifier empty / non-empty tile (logistic regression or small tree) on probability features; retry missed tiles at a lower threshold | V1 ≥ simple rule + 0.003, nested OOF | −0.0002 to +0.0006; AUC 0.940, the same as the max probability alone | Not adopted |
 | Joint tuning | 10 Dec | 1,680 post-processing configurations (threshold, empty rule, component and length filters, probability-gated gap closing), chosen inside each fold | ≥ +0.003, nested OOF | +0.00001 | Not adopted: the base was already at the optimum |
 | City tuning | 10 Dec | Per-city threshold and line shift | ≥ +0.003, nested OOF | +0.0006 (stable shifts in Nairobi and Stellenbosch, none in Freetown) | Not adopted |
-| E12 | 10 Dec | DINOv3 ViT-L/16 pretrained on satellite imagery (SAT-493M), 256 px, 20 epochs | Trio + E12 ≥ trio + 0.003 in V1 on the plateau 0.15–0.20, with TTA | Best epoch 14 (overfits after); trio + E12 **+0.0069 to +0.0090** with TTA | **Passed**, but only fold 0 was ever trained (no GPU quota left for folds 1–4 before the deadline) |
+| E12 | 10 Dec | DINOv3 ViT-L/16 pretrained on satellite imagery (SAT-493M), 256 px, 20 epochs | Trio + E12 ≥ trio + 0.003 in V1 on the plateau 0.15–0.20, with TTA | Best epoch 14 (overfits after); trio + E12 **+0.0069 to +0.0090** with TTA | **Passed**, but only fold 0 was ever trained (folds 1–4 were prepared for the quota refresh of 11 Dec but never launched before the deadline) |
 | E14 | 10 Dec | Second head predicting a thin soft centre line (Gaussian, σ = 1 px); inference on the mix of both maps | ≥ E04 + 0.003 in V1 | — | Implemented and tested on CPU, **never run** |
 | E15 | 10 Dec | No city sampling weights (Freetown is 92 % of test) | ≥ E04 + 0.003 in V1 | — | Implemented, **never run** |
 | E16 | 10 Dec | E12 with an ImageNet ResNet-34 as the full-resolution branch | ≥ E12 + 0.003 in V1 | — | Implemented, **never run** |
@@ -99,7 +99,7 @@ previous best encoder, and the first ensemble member to add more than +0.003.
 ## 4. The V1 finding (10 Dec)
 
 Our combined~ skipped tiles where both the truth and the prediction are empty, because APLS and TOPO are
-undefined there (V0). Scoring those tiles as perfect (1 in APLS and TOPO, the SpaceNet convention; V1) matches the
+undefined there (V0). Scoring those tiles as perfect (1 in APLS and TOPO; V1) matches the
 public leaderboard far better:
 
 | Submission | V0 (OOF) | V1 (OOF) | Public |
@@ -124,7 +124,7 @@ mean of the 5 fold models.
 | # | Zindi ID | File | Content | Public |
 | --- | --- | --- | --- | --- |
 | 1 | — | E00 | Official starter | 0.18739 |
-| 2 | — | smoke | ResNet-34 U-Net, 2-epoch smoke run | 0.44037 |
+| 2 | — | smoke | ResNet-34 U-Net, short smoke run | 0.44037 |
 | 3 | — | E04, thr 0.20 | ResNet-34 U-Net fold 0 | 0.49445 |
 | 4 | — | e04_t005 | Same, thr 0.05 | 0.50451 |
 | 5 | 1j3bUHNh | e08_t005 | E04 + E07 (ResNet + ConvNeXt, fold 0), thr 0.05 | 0.51964 |
@@ -155,11 +155,17 @@ Recorded GPU time per run: ConvNeXt fold 0 1.59 h; DINOv2 folds 1–4 7.60 h; TT
 E09 0.99 h; E10 1.93 h; E11 1.84 h (plus a stopped first attempt); E12 2.11 h; E12 TTA 0.25 h (TTA part).
 Recorded total ≥ 18 h.
 
-**Total GPU time, estimate ≈ 29 h.** From the Kaggle quota counter (API `timeUsed`, checked after runs):
-23.7 h used by 8 Dec 14:58 in the first quota window (6 Dec: 0.1 h used, so this covers E07, E06, the folds,
-TTA, E09 and E10); the counter then reset, and reached 4.6 h after E12 on 10 Dec (E11, its stopped first
-attempt, the E10/E11 TTA kernel and E12); plus the E12 TTA kernel (0.25 h). That gives ≈ 28.6 h. Not included:
-E04 and the smoke run of 4 Dec, before the first counter reading, whose time was not logged. Measured T4 training time per epoch (361 batches of 16): ConvNeXt-S 112 s, DINOv2-S at
+**Total GPU time, estimate ≈ 32 h.** From the Kaggle quota counter (API `timeUsed`, checked after runs), over
+three quota windows:
+- the week before: 3.14 h used on 5 Dec (smoke run, E04, the probabilities kernel and the first E06 attempt,
+  stopped by the time guard);
+- 23.7 h used by 8 Dec 14:58 (6 Dec: 0.1 h used, so this covers E07, E06, the folds, TTA, E09 and E10);
+- after the next reset, 4.6 h by 10 Dec after E12 (E11, its stopped first attempt, the E10/E11 TTA kernel and
+  E12), plus the E12 TTA kernel (0.25 h).
+
+That gives ≈ 31.7 h.
+
+Measured T4 training time per epoch (361 batches of 16): ConvNeXt-S 112 s, DINOv2-S at
 448 px 359 s, DINOv3-L at 256 px 336 s.
 
 ## 7. Prepared but not run
