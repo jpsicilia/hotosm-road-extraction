@@ -249,6 +249,7 @@ scripts/          main pipeline: EDA, mosaics, offline tuning, ensembles, diagno
                     mosaic vectorisation, edge mosaics, label overlays)
 tests/            pytest suite (CPU)
 kaggle/           notebook generator and code upload script (notebooks are generated, not versioned)
+  checks/           DINOv3 download check (no token, gating or licence acceptance)
 docs/EXPERIMENTS.md   full experiment log
 ```
 
@@ -270,7 +271,8 @@ docs/EXPERIMENTS.md   full experiment log
   - torchvision ResNet-34 ImageNet: BSD-3-Clause.
   - ConvNeXt-Small `convnext_small.fb_in22k_ft_in1k` (ConvNeXt V1): MIT (facebookresearch/ConvNeXt).
   - DINOv2 ViT-S/14 `vit_small_patch14_dinov2.lvd142m`: Apache 2.0.
-  - DINOv3 ViT-L/16 SAT-493M `vit_large_patch16_dinov3.sat493m` (E12 only): DINOv3 License (Meta). The timm copy downloads without a token.
+  - DINOv3 ViT-L/16 SAT-493M `vit_large_patch16_dinov3.sat493m` (E12 only): DINOv3 License (Meta). The timm copy was
+    verified to download without a token: see `kaggle/checks/dinov3_download_check.ipynb`.
 - **External data:** SpaceNet 3 Roads (Khartoum, Shanghai, Las Vegas), CC BY-SA 4.0, used in E10 only (not in the
   final submissions).
 

@@ -36,6 +36,16 @@ Notebooks use GPU and Internet on, to download the pretrained weights. They syml
 `/kaggle/working/zindi`, check the image count and the fold partition, log the code version, train, and save
 validation and test probabilities.
 
+## Checks
+
+`kaggle/checks/dinov3_download_check.ipynb` is a CPU-only notebook, written by hand and not generated. It ran on
+10 Dec before DINOv3 was used. Inside the Kaggle session it removes every Hugging Face credential, then downloads
+`timm/vit_large_patch16_dinov3.sat493m` with `token=False` and records the repo revision, the `gated` flag, the
+file sizes, the SHA-256 of the weights and a copy of the DINOv3 `LICENSE.md`. Result: `gated=False`,
+`model.safetensors` 1,212,347,640 bytes, SHA-256 `8d18337f766102f951ac0ca543a22536f58caeb6b6c33cfef73326f866791286`,
+revision `ce148bd5ed3de1eb75ebdccafcb2c280bb3e8f7c`. Meta's own repo (`facebook/dinov3-vitl16-pretrain-sat493m`)
+is gated; the timm copy is not.
+
 ## Modes
 
 Kernel names are `<OWNER>/hotosm-roadseg-<mode>`, with `_` replaced by `-` (`smoke` and `full` use
