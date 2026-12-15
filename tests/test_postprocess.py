@@ -1,4 +1,5 @@
 """Optional vectoriser post-processing: gap closing and spur pruning (both off by default)."""
+
 import numpy as np
 import pytest
 import shapely
@@ -26,6 +27,7 @@ def n_components(lines) -> int:
             parent[i] = parent[parent[i]]
             i = parent[i]
         return i
+
     for i in range(len(parts)):
         for j in range(i + 1, len(parts)):
             if parts[i].distance(parts[j]) < 1e-6:
@@ -58,8 +60,11 @@ def test_close_gaps_needs_both_ends_pointing_at_each_other():
 
 def test_close_gaps_ignores_junction_ends_and_same_line():
     # Ends at a junction (degree 3) are not loose.
-    l1, l2, l3 = (LineString([(10, 100), (100, 100)]), LineString([(100, 100), (100, 10)]),
-                  LineString([(100, 100), (100, 190)]))
+    l1, l2, l3 = (
+        LineString([(10, 100), (100, 100)]),
+        LineString([(100, 100), (100, 10)]),
+        LineString([(100, 100), (100, 190)]),
+    )
     far = LineString([(106, 100), (200, 100)])
     assert len(close_gaps([l1, l2, l3, far], max_gap_px=10)) == 4
     # A U-shaped line whose two ends face each other is not closed onto itself.
@@ -78,8 +83,11 @@ def test_close_gaps_uses_each_end_once():
 
 # ---------- spur pruning on lines ----------
 def _t_junction(spur_len):
-    return [LineString([(10, 100), (128, 100)]), LineString([(128, 100), (250, 100)]),
-            LineString([(128, 100), (128, 100 - spur_len)])]
+    return [
+        LineString([(10, 100), (128, 100)]),
+        LineString([(128, 100), (250, 100)]),
+        LineString([(128, 100), (128, 100 - spur_len)]),
+    ]
 
 
 def test_prune_spurs_removes_short_branch():
@@ -95,8 +103,11 @@ def test_prune_spurs_keeps_long_branch_and_isolated_lines():
 
 def test_prune_spurs_keeps_one_of_two_short_forks():
     """A road ending in a short fork: drop one prong, never both (that would shorten the road)."""
-    lines = [LineString([(10, 100), (128, 100)]), LineString([(128, 100), (133, 95)]),
-             LineString([(128, 100), (133, 105)])]
+    lines = [
+        LineString([(10, 100), (128, 100)]),
+        LineString([(128, 100), (133, 95)]),
+        LineString([(128, 100), (133, 105)]),
+    ]
     assert len(prune_spurs(lines, max_len_px=10)) == 2
 
 
@@ -141,8 +152,13 @@ def test_vectorize_defaults_unchanged():
 def test_postprocessed_lines_stay_inside_tile():
     rng = np.random.default_rng(0)
     for _ in range(20):
-        mask = band_mask(parse_wkt(f"MULTILINESTRING (({rng.uniform(0, 256)} 0, {rng.uniform(0, 256)} 256), "
-                                   f"(0 {rng.uniform(0, 256)}, 256 {rng.uniform(0, 256)}))"), 5.0)
+        mask = band_mask(
+            parse_wkt(
+                f"MULTILINESTRING (({rng.uniform(0, 256)} 0, {rng.uniform(0, 256)} 256), "
+                f"(0 {rng.uniform(0, 256)}, 256 {rng.uniform(0, 256)}))"
+            ),
+            5.0,
+        )
         mask[:, 100:108] = 0
         g = vectorize(mask, mpp=MPP, close_gaps_m=5, prune_spurs_m=4)
         if not g.is_empty:

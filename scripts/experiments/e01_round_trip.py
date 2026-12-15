@@ -21,6 +21,7 @@ Metrics (they approximate the official description; the real parameters are unpu
 
 Usage: python3 -I e01_round_trip.py --train TRAIN.csv --out OUT_DIR [--limit N] [--workers W]
 """
+
 import argparse
 import collections
 import csv
@@ -39,8 +40,13 @@ SIZE = 256
 MODEL_SIZE = 128
 MIN_COMPONENT_PIXELS = 12
 MAX_VERTICES = 4096
-CITY = {"0.2953": "Freetown", "0.2954": "Freetown", "0.2985": "Nairobi",
-        "0.2477": "Stellenbosch", "0.2478": "Stellenbosch"}
+CITY = {
+    "0.2953": "Freetown",
+    "0.2954": "Freetown",
+    "0.2985": "Nairobi",
+    "0.2477": "Stellenbosch",
+    "0.2478": "Stellenbosch",
+}
 VARIANTS = ("V0_ceiling_256", "V1_starter_t015", "V2_starter_t035", "V3_starter_t055")
 
 
@@ -49,17 +55,27 @@ def thin_mask(binary):
     """Thin a padded binary mask with the Zhang–Suen algorithm."""
     mask = (binary > 0).astype(np.uint8)
     center = mask[1:-1, 1:-1]
-    neighbors = (mask[:-2, 1:-1], mask[:-2, 2:], mask[1:-1, 2:], mask[2:, 2:],
-                 mask[2:, 1:-1], mask[2:, :-2], mask[1:-1, :-2], mask[:-2, :-2])
+    neighbors = (
+        mask[:-2, 1:-1],
+        mask[:-2, 2:],
+        mask[1:-1, 2:],
+        mask[2:, 2:],
+        mask[2:, 1:-1],
+        mask[2:, :-2],
+        mask[1:-1, :-2],
+        mask[:-2, :-2],
+    )
     north, _, east, _, south, _, west, _ = neighbors
     while True:
         changed = False
         for a, b, c, d in ((north, east, south, west), (east, north, west, south)):
             count = sum(neighbors)
-            transitions = sum((n == 0).astype(np.uint8) & following
-                              for n, following in zip(neighbors, neighbors[1:] + neighbors[:1]))
-            delete = ((center != 0) & (count >= 2) & (count <= 6) & (transitions == 1)
-                      & (a * b * c == 0) & (b * c * d == 0))
+            transitions = sum(
+                (n == 0).astype(np.uint8) & following for n, following in zip(neighbors, neighbors[1:] + neighbors[:1])
+            )
+            delete = (
+                (center != 0) & (count >= 2) & (count <= 6) & (transitions == 1) & (a * b * c == 0) & (b * c * d == 0)
+            )
             changed |= bool(delete.any())
             center[delete] = 0
         if not changed:
@@ -94,6 +110,8 @@ def paths(skeleton):
                 used.add(edge)
                 result.append(following)
             yield result
+
+
 # ---------------------------------------------------------------------------
 
 
@@ -187,8 +205,12 @@ def process(row):
     m256 = np.array(mask) > 0
     small = np.array(mask.resize((MODEL_SIZE, MODEL_SIZE), Image.Resampling.NEAREST)).astype(np.float32)
     up = np.asarray(Image.fromarray(small).resize((SIZE, SIZE), Image.Resampling.BILINEAR))
-    binaries = {"V0_ceiling_256": m256, "V1_starter_t015": up >= 0.15,
-                "V2_starter_t035": up >= 0.35, "V3_starter_t055": up >= 0.55}
+    binaries = {
+        "V0_ceiling_256": m256,
+        "V1_starter_t015": up >= 0.15,
+        "V2_starter_t035": up >= 0.35,
+        "V3_starter_t055": up >= 0.55,
+    }
     gt_r = raster_lines(gt)
     d_gt = distance_transform_edt(~gt_r)
     out = {}
@@ -196,17 +218,29 @@ def process(row):
         pr = vectorize(binaries[name])
         pr_r = raster_lines(pr)
         d_pr = distance_transform_edt(~pr_r) if pr_r.any() else np.full(pr_r.shape, np.inf)
-        rec = {"tp_p": int((pr_r & (d_gt <= radius)).sum()), "n_p": int(pr_r.sum()),
-               "tp_r": int((gt_r & (d_pr <= radius)).sum()), "n_g": int(gt_r.sum())}
+        rec = {
+            "tp_p": int((pr_r & (d_gt <= radius)).sum()),
+            "n_p": int(pr_r.sum()),
+            "tp_r": int((gt_r & (d_pr <= radius)).sum()),
+            "n_g": int(gt_r.sum()),
+        }
         if pr.is_empty:
             rec.update(ltp_p=0.0, l_p=0.0, ltp_r=0.0)
         else:
-            rec.update(ltp_p=pr.intersection(gt.buffer(radius)).length, l_p=pr.length,
-                       ltp_r=gt.intersection(pr.buffer(radius)).length)
+            rec.update(
+                ltp_p=pr.intersection(gt.buffer(radius)).length,
+                l_p=pr.length,
+                ltp_r=gt.intersection(pr.buffer(radius)).length,
+            )
         rec["l_g"] = gt.length
         A, b, k = shift_terms(gt, pr, radius)
-        rec.update(A=A.ravel().tolist(), b=b.tolist(), k=k,
-                   vertices=int(shapely.get_num_coordinates(pr)), parts=int(shapely.get_num_geometries(pr)))
+        rec.update(
+            A=A.ravel().tolist(),
+            b=b.tolist(),
+            k=k,
+            vertices=int(shapely.get_num_coordinates(pr)),
+            parts=int(shapely.get_num_geometries(pr)),
+        )
         out[name] = rec
     return tid, CITY[mpp_s], out
 
@@ -226,8 +260,11 @@ def main():
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     with open(a.train, encoding="utf-8-sig", newline="") as f:
-        rows = [(r["ID"], r["geometry"], r["metres_per_pixel"].strip()) for r in csv.DictReader(f)
-                if r["geometry"].strip() != "MULTILINESTRING EMPTY"]
+        rows = [
+            (r["ID"], r["geometry"], r["metres_per_pixel"].strip())
+            for r in csv.DictReader(f)
+            if r["geometry"].strip() != "MULTILINESTRING EMPTY"
+        ]
     if a.limit:
         rng = np.random.default_rng(0)
         rows = [rows[i] for i in sorted(rng.choice(len(rows), a.limit, replace=False))]
@@ -237,7 +274,9 @@ def main():
     summary = {}
     rng = np.random.default_rng(42)
     print(f"Non-empty tiles processed: {len(results)} (empty tiles give an empty prediction with a perfect model)\n")
-    print(f"{'variant':17s} {'city':12s} {'P_px':>6s} {'R_px':>6s} {'F1_px':>6s} {'F1_long':>7s} {'sx (IC95)':>20s} {'sy (IC95)':>20s} {'vert/tile':>11s}")
+    print(
+        f"{'variant':17s} {'city':12s} {'P_px':>6s} {'R_px':>6s} {'F1_px':>6s} {'F1_long':>7s} {'sx (IC95)':>20s} {'sy (IC95)':>20s} {'vert/tile':>11s}"
+    )
     for name in VARIANTS:
         for city in ("All", "Freetown", "Nairobi", "Stellenbosch"):
             sel = [o[name] for _, c, o in results if city == "All" or c == city]
@@ -258,21 +297,40 @@ def main():
                 boots.append(np.linalg.solve(As[idx].sum(0), bs[idx].sum(0)))
             lo, hi = np.percentile(np.array(boots), [2.5, 97.5], axis=0)
             vert = np.mean([rec["vertices"] for rec in sel])
-            summary[f"{name}|{city}"] = {"P_px": p, "R_px": r, "F1_px": f, "F1_len": fl, "sx": s[0], "sy": s[1],
-                                          "sx_ci": [lo[0], hi[0]], "sy_ci": [lo[1], hi[1]], "n_tiles": len(sel),
-                                          "vertices_mean": vert}
-            print(f"{name:17s} {city:12s} {p:6.4f} {r:6.4f} {f:6.4f} {fl:7.4f} "
-                  f"{s[0]:+6.3f} [{lo[0]:+.3f},{hi[0]:+.3f}] {s[1]:+6.3f} [{lo[1]:+.3f},{hi[1]:+.3f}] {vert:11.1f}")
+            summary[f"{name}|{city}"] = {
+                "P_px": p,
+                "R_px": r,
+                "F1_px": f,
+                "F1_len": fl,
+                "sx": s[0],
+                "sy": s[1],
+                "sx_ci": [lo[0], hi[0]],
+                "sy_ci": [lo[1], hi[1]],
+                "n_tiles": len(sel),
+                "vertices_mean": vert,
+            }
+            print(
+                f"{name:17s} {city:12s} {p:6.4f} {r:6.4f} {f:6.4f} {fl:7.4f} "
+                f"{s[0]:+6.3f} [{lo[0]:+.3f},{hi[0]:+.3f}] {s[1]:+6.3f} [{lo[1]:+.3f},{hi[1]:+.3f}] {vert:11.1f}"
+            )
         print()
     with open(os.path.join(a.out, "e01_summary.json"), "w", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=1)
     with open(os.path.join(a.out, "e01_per_tile.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["ID", "city", "variant", "tp_p", "n_p", "tp_r", "n_g", "ltp_p", "l_p", "ltp_r", "l_g", "vertices", "parts"])
+        w.writerow(
+            ["ID", "city", "variant", "tp_p", "n_p", "tp_r", "n_g", "ltp_p", "l_p", "ltp_r", "l_g", "vertices", "parts"]
+        )
         for tid, city, o in results:
             for name in VARIANTS:
                 rec = o[name]
-                w.writerow([tid, city, name] + [rec[k] for k in ("tp_p", "n_p", "tp_r", "n_g", "ltp_p", "l_p", "ltp_r", "l_g", "vertices", "parts")])
+                w.writerow(
+                    [tid, city, name]
+                    + [
+                        rec[k]
+                        for k in ("tp_p", "n_p", "tp_r", "n_g", "ltp_p", "l_p", "ltp_r", "l_g", "vertices", "parts")
+                    ]
+                )
     print(f"Saved: {a.out}/e01_summary.json and {a.out}/e01_per_tile.csv")
 
 

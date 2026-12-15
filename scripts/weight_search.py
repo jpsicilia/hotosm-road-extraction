@@ -7,6 +7,7 @@
 Each combination is scored with the APPROXIMATE combined score (0.5 F1 + 0.3 APLS~ + 0.2 TOPO~) weighted
 to the test city mix, at one fixed threshold. Inputs are aligned by tile ID.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -34,10 +35,14 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("models", nargs="+", help="name=path.npz")
     ap.add_argument("--threshold", type=float, default=0.05)
-    ap.add_argument("--thresholds", default=None,
-                    help="comma list: score every weight vector at each (overrides --threshold)")
-    ap.add_argument("--with-equal", action="store_true",
-                    help="also score the exact equal weights (1/n each, not on the grid for n = 3) as reference")
+    ap.add_argument(
+        "--thresholds", default=None, help="comma list: score every weight vector at each (overrides --threshold)"
+    )
+    ap.add_argument(
+        "--with-equal",
+        action="store_true",
+        help="also score the exact equal weights (1/n each, not on the grid for n = 3) as reference",
+    )
     ap.add_argument("--step", type=float, default=0.1)
     ap.add_argument("--out-csv", required=True)
     ap.add_argument("--train-csv", default=os.path.join(ROOT, "data", "zindi", "Train.csv"))
@@ -69,12 +74,21 @@ def main(argv=None):
         for thr in thresholds:
             t0 = time.time()
             r = score_threshold(probs, truths, mpps0, thr, workers=a.workers, topology=True)
-            row = {**{f"w_{n}": wi for n, wi in zip(names, w)}, "threshold": thr,
-                   "combined_mix": r["combined_test_mix"], "f1_mix": r["f1_test_mix"],
-                   "apls_approx": r["apls_approx"], "topo_approx": r["topo_approx"]}
+            row = {
+                **{f"w_{n}": wi for n, wi in zip(names, w)},
+                "threshold": thr,
+                "combined_mix": r["combined_test_mix"],
+                "f1_mix": r["f1_test_mix"],
+                "apls_approx": r["apls_approx"],
+                "topo_approx": r["topo_approx"],
+            }
             rows.append(row)
-            print(" ".join(f"{n}={wi:.2f}" for n, wi in zip(names, w)), f"thr {thr:.3f}",
-                  f"comb {row['combined_mix']:.4f} F1 {row['f1_mix']:.4f} ({time.time() - t0:.0f}s)", flush=True)
+            print(
+                " ".join(f"{n}={wi:.2f}" for n, wi in zip(names, w)),
+                f"thr {thr:.3f}",
+                f"comb {row['combined_mix']:.4f} F1 {row['f1_mix']:.4f} ({time.time() - t0:.0f}s)",
+                flush=True,
+            )
         del probs
         pd.DataFrame(rows).to_csv(a.out_csv, index=False)
     df = pd.DataFrame(rows).sort_values("combined_mix", ascending=False)

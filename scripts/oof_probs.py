@@ -7,6 +7,7 @@
 The folds must be disjoint; with --train-csv (default data/zindi/Train.csv) they must also cover every
 training tile exactly once. Score the result with scripts/tune_offline.py.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -45,8 +46,10 @@ def main(argv=None):
     if not a.no_coverage_check:
         train_ids = set(pd.read_csv(a.train_csv)["ID"])
         if set(ids) != train_ids:
-            raise SystemExit(f"OOF covers {len(set(ids) & train_ids)} of {len(train_ids)} training tiles "
-                             f"({len(set(ids) - train_ids)} unknown)")
+            raise SystemExit(
+                f"OOF covers {len(set(ids) & train_ids)} of {len(train_ids)} training tiles "
+                f"({len(set(ids) - train_ids)} unknown)"
+            )
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     save_probs(a.out, ids, mpps, list(probs))
     print(f"Wrote {a.out}: {len(ids)} tiles from {len(a.inputs)} folds")

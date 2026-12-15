@@ -3,6 +3,7 @@
 Groups come from data/derived/train_mosaic.csv (column `cluster`, built by scripts/adjacency.py);
 tiles without a mosaic are their own group. Stratified by city (= metres_per_pixel band).
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -18,8 +19,9 @@ def make_folds(mosaic: pd.DataFrame, n_folds: int = N_FOLDS, seed: int = SEED) -
     """Return a frame with columns ID, city, group, fold (0..n_folds-1)."""
     df = mosaic[["ID", "mpp", "cluster"]].copy()
     df["city"] = df["mpp"].map(city_of)
-    df["group"] = np.where(df["cluster"].isna(), "solo_" + df["ID"],
-                           "mosaic_" + df["cluster"].astype("Int64").astype(str))
+    df["group"] = np.where(
+        df["cluster"].isna(), "solo_" + df["ID"], "mosaic_" + df["cluster"].astype("Int64").astype(str)
+    )
     df["fold"] = -1
     sgkf = StratifiedGroupKFold(n_splits=n_folds, shuffle=True, random_state=seed)
     for k, (_, val_idx) in enumerate(sgkf.split(df, y=df["city"], groups=df["group"])):

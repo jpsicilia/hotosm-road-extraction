@@ -1,8 +1,9 @@
 """E12: DINOv3 ViT-L/16 SAT encoder in our decoder (architecture only, no weights downloaded in tests)."""
+
 import pytest
 import torch
 
-from roadseg.model import (DINOV3_SAT_MEAN, DINOV3_SAT_STD, IMAGENET_MEAN, IMAGENET_STD, DinoV2Seg, build_model)
+from roadseg.model import DINOV3_SAT_MEAN, DINOV3_SAT_STD, IMAGENET_MEAN, IMAGENET_STD, DinoV2Seg, build_model
 
 
 @pytest.fixture(scope="module")

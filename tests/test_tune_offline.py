@@ -1,4 +1,5 @@
 """Saved probabilities round trip, offline tuning grid and the (prepared) DINOv2 encoder."""
+
 import importlib.util
 import os
 
@@ -39,8 +40,9 @@ def val_files(tmp_path):
     npz = tmp_path / "val_probs.npz"
     save_probs(str(npz), list(WKTS), [float(MPPS[i]) for i in WKTS], probs)
     csv = tmp_path / "Train.csv"
-    pd.DataFrame({"ID": list(WKTS), "geometry": list(WKTS.values()),
-                  "metres_per_pixel": [MPPS[i] for i in WKTS]}).to_csv(csv, index=False)
+    pd.DataFrame(
+        {"ID": list(WKTS), "geometry": list(WKTS.values()), "metres_per_pixel": [MPPS[i] for i in WKTS]}
+    ).to_csv(csv, index=False)
     return npz, csv, probs
 
 
@@ -57,11 +59,35 @@ def test_tune_offline_grid(val_files, tmp_path):
     npz, csv, _ = val_files
     mod = _load_script()
     out = tmp_path / "grid.csv"
-    df = mod.main(["--val-probs", str(npz), "--train-csv", str(csv), "--thresholds", "0.5,0.95",
-                   "--close-gaps-m", "0,5", "--prune-spurs-m", "0,3", "--workers", "0", "--out-csv", str(out)])
+    df = mod.main(
+        [
+            "--val-probs",
+            str(npz),
+            "--train-csv",
+            str(csv),
+            "--thresholds",
+            "0.5,0.95",
+            "--close-gaps-m",
+            "0,5",
+            "--prune-spurs-m",
+            "0,3",
+            "--workers",
+            "0",
+            "--out-csv",
+            str(out),
+        ]
+    )
     assert len(df) == 2 * 2 * 2 and len(pd.read_csv(out)) == 8
-    for col in ("f1_mix", "f1_Freetown", "f1_Nairobi", "f1_Stellenbosch", "apls_approx", "topo_approx",
-                "combined_mix", "combined_Freetown"):
+    for col in (
+        "f1_mix",
+        "f1_Freetown",
+        "f1_Nairobi",
+        "f1_Stellenbosch",
+        "apls_approx",
+        "topo_approx",
+        "combined_mix",
+        "combined_Freetown",
+    ):
         assert col in df.columns
     base = df[(df.threshold == 0.5) & (df.close_gaps_m == 0) & (df.prune_spurs_m == 0)].iloc[0]
     closed = df[(df.threshold == 0.5) & (df.close_gaps_m == 5) & (df.prune_spurs_m == 0)].iloc[0]
@@ -75,8 +101,9 @@ def test_tune_offline_grid(val_files, tmp_path):
 def test_tune_offline_rejects_unknown_ids(val_files, tmp_path):
     npz, _, _ = val_files
     other = tmp_path / "Other.csv"
-    pd.DataFrame({"ID": ["ID_X"], "geometry": ["MULTILINESTRING EMPTY"], "metres_per_pixel": ["0.2953"]}
-                 ).to_csv(other, index=False)
+    pd.DataFrame({"ID": ["ID_X"], "geometry": ["MULTILINESTRING EMPTY"], "metres_per_pixel": ["0.2953"]}).to_csv(
+        other, index=False
+    )
     with pytest.raises(SystemExit):
         _load_script().main(["--val-probs", str(npz), "--train-csv", str(other), "--workers", "0"])
 
@@ -84,6 +111,7 @@ def test_tune_offline_rejects_unknown_ids(val_files, tmp_path):
 def test_dinov2_encoder_builds_without_download():
     """Prepared for the next experiment: shapes only, no pretrained weights fetched (pretrained=False)."""
     from roadseg.model import build_model
+
     model = build_model(pretrained=False, encoder="dinov2_vits14").eval()
     with torch.no_grad():
         y = model(torch.zeros(1, 3, 256, 256))
@@ -96,6 +124,7 @@ def test_dinov2_encoder_builds_without_download():
 @pytest.mark.parametrize("size", [336, 448])
 def test_dinov2_input_sizes(size):
     from roadseg.model import build_model
+
     model = build_model(pretrained=False, encoder="dinov2_vits14", vit_input=size).eval()
     with torch.no_grad():
         assert model(torch.zeros(1, 3, 256, 256)).shape == (1, 1, 256, 256)
@@ -106,6 +135,7 @@ def test_dinov2_input_sizes(size):
 def test_ensemble_probs_averages_by_id(val_files, tmp_path):
     """Averaging aligns tiles by ID, not by position, and rejects mismatched ID sets."""
     import importlib.util as iu
+
     spec = iu.spec_from_file_location("ensemble_probs", os.path.join(ROOT, "scripts", "ensemble_probs.py"))
     mod = iu.module_from_spec(spec)
     spec.loader.exec_module(mod)

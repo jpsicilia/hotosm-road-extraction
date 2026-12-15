@@ -9,6 +9,7 @@ chosen threshold) on saved validation probabilities, which does not depend on th
 CLI: python -m roadseg.bench --data-dir DIR --train-csv Train.csv --mosaic-csv train_mosaic.csv
      --val-probs val_probs.npz [--configs resnet34_256,dinov2_448,dinov2_336,convnext_small_256]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -50,17 +51,29 @@ def bench_model(cfg: dict) -> torch.nn.Module:
     """Model for timing only, always WITHOUT pretrained weights."""
     if cfg.get("arch") == "dinov3_vitl16":
         import os
+
         os.environ["HF_HUB_OFFLINE"] = "1"  # belt and braces: no download can happen
         from .model import DinoV2Seg
-        return DinoV2Seg(pretrained=False, input_size=cfg["vit_input"], timm_name=DINOV3_ARCH,
-                         layers=DINOV3_LAYERS, patch=16)
+
+        return DinoV2Seg(
+            pretrained=False, input_size=cfg["vit_input"], timm_name=DINOV3_ARCH, layers=DINOV3_LAYERS, patch=16
+        )
     if "timm_arch" in cfg:
         import os
+
         os.environ["HF_HUB_OFFLINE"] = "1"
         from .model import DinoV2Seg
-        return DinoV2Seg(pretrained=False, input_size=cfg["vit_input"], timm_name=cfg["timm_arch"],
-                         layers=tuple(cfg["layers"]), patch=14)
+
+        return DinoV2Seg(
+            pretrained=False,
+            input_size=cfg["vit_input"],
+            timm_name=cfg["timm_arch"],
+            layers=tuple(cfg["layers"]),
+            patch=14,
+        )
     return build_model(pretrained=False, **cfg)
+
+
 TEST_TILES = 4548
 SETUP_SECONDS = 300  # pip, data symlinks, image pre-read (61 s on E06), weights download: estimate
 
@@ -74,8 +87,15 @@ def bench_train(cfg: dict, data_dir, ids, mpps, labels, iters, warmup, batch_siz
     seed_everything(42)
     ds = TileDataset(data_dir, ids, mpps, labels, augment=True)
     sampler = city_sampler(ids, mpps, num_samples=(iters + warmup) * batch_size, seed=42)
-    loader = DataLoader(ds, batch_size=batch_size, sampler=sampler, num_workers=workers,
-                        pin_memory=device.startswith("cuda"), drop_last=True, worker_init_fn=_worker_init)
+    loader = DataLoader(
+        ds,
+        batch_size=batch_size,
+        sampler=sampler,
+        num_workers=workers,
+        pin_memory=device.startswith("cuda"),
+        drop_last=True,
+        worker_init_fn=_worker_init,
+    )
     model = bench_model(cfg).to(device)
     opt = torch.optim.AdamW(model.parameters(), lr=1e-4)
     scaler = torch.amp.GradScaler("cuda") if device.startswith("cuda") else None
@@ -103,15 +123,26 @@ def bench_train(cfg: dict, data_dir, ids, mpps, labels, iters, warmup, batch_siz
     _sync(device)
     s_it = (time.time() - t0) / iters
     mem = torch.cuda.max_memory_allocated() / 2**30 if device.startswith("cuda") else float("nan")
-    return {"model": model, "train_s_per_it": s_it, "peak_mem_gib": mem,
-            "params_m": sum(p.numel() for p in model.parameters()) / 1e6}
+    return {
+        "model": model,
+        "train_s_per_it": s_it,
+        "peak_mem_gib": mem,
+        "params_m": sum(p.numel() for p in model.parameters()) / 1e6,
+    }
 
 
 def bench_infer(model, data_dir, ids, mpps, batch_size, workers, device) -> float:
     ds = TileDataset(data_dir, ids, mpps, labels=None)
     loader = DataLoader(ds, batch_size=batch_size, shuffle=False, num_workers=workers)
-    next(iter(predict_probs(model, DataLoader(TileDataset(data_dir, ids[:batch_size], mpps, labels=None),
-                                              batch_size=batch_size), device)))  # warm-up
+    next(
+        iter(
+            predict_probs(
+                model,
+                DataLoader(TileDataset(data_dir, ids[:batch_size], mpps, labels=None), batch_size=batch_size),
+                device,
+            )
+        )
+    )  # warm-up
     _sync(device)
     t0 = time.time()
     n = sum(len(b_ids) for b_ids, _, _ in predict_probs(model, loader, device))
@@ -122,31 +153,42 @@ def bench_infer(model, data_dir, ids, mpps, batch_size, workers, device) -> floa
 def bench_val_search(val_probs: str, train_csv: str, workers: int) -> dict:
     """CPU seconds of one validation as in training now (TRAIN_THRESHOLDS, F1 only) and of one vectorisation."""
     from .predict import vectorize_many
+
     ids, mpps, probs = load_probs(val_probs)
     labels, _ = load_truths(train_csv)
     probs = list(probs)
     t0 = time.time()
-    best, _ = search_threshold(probs, truths_for(ids, labels), mpps, thresholds=TRAIN_THRESHOLDS,
-                               workers=workers, report_topology=False)
+    best, _ = search_threshold(
+        probs, truths_for(ids, labels), mpps, thresholds=TRAIN_THRESHOLDS, workers=workers, report_topology=False
+    )
     search_s = time.time() - t0
     t0 = time.time()
     vectorize_many(probs, best["threshold"], workers, mpps)
     vec_s = time.time() - t0
-    return {"val_tiles": len(ids), "thresholds": len(TRAIN_THRESHOLDS), "val_search_s": search_s,
-            "vectorize_s_per_tile": vec_s / len(ids)}
+    return {
+        "val_tiles": len(ids),
+        "thresholds": len(TRAIN_THRESHOLDS),
+        "val_search_s": search_s,
+        "vectorize_s_per_tile": vec_s / len(ids),
+    }
 
 
 def project(r: dict, cpu: dict, n_train: int, n_val: int, batch_size: int, budget_h: float) -> dict:
     """Seconds per epoch and how many epochs fit in `budget_h` (validation every epoch or every 2)."""
     train_epoch = (n_train // batch_size) * r["train_s_per_it"]
     val_epoch = n_val * r["infer_s_per_tile"] + cpu["val_search_s"] * n_val / cpu["val_tiles"]
-    final = ((n_val + TEST_TILES) * r["infer_s_per_tile"]
-             + (n_val + TEST_TILES) * cpu["vectorize_s_per_tile"])  # val_probs + test prediction
+    final = (n_val + TEST_TILES) * r["infer_s_per_tile"] + (n_val + TEST_TILES) * cpu[
+        "vectorize_s_per_tile"
+    ]  # val_probs + test prediction
     avail = budget_h * 3600 - SETUP_SECONDS - final
-    return {"train_epoch_s": train_epoch, "val_epoch_s": val_epoch, "epoch_s": train_epoch + val_epoch,
-            "final_s": final,
-            "max_epochs_eval_every_1": max(0, math.floor(avail / (train_epoch + val_epoch))),
-            "max_epochs_eval_every_2": max(0, math.floor(avail / (train_epoch + val_epoch / 2)))}
+    return {
+        "train_epoch_s": train_epoch,
+        "val_epoch_s": val_epoch,
+        "epoch_s": train_epoch + val_epoch,
+        "final_s": final,
+        "max_epochs_eval_every_1": max(0, math.floor(avail / (train_epoch + val_epoch))),
+        "max_epochs_eval_every_2": max(0, math.floor(avail / (train_epoch + val_epoch / 2))),
+    }
 
 
 def main(argv=None):
@@ -169,11 +211,17 @@ def main(argv=None):
     device = "cuda" if torch.cuda.is_available() else "cpu"
     labels, mpps = load_truths(a.train_csv)
     train_ids, val_ids = split(load_folds(a.mosaic_csv), a.fold)
-    print(f"device {device} {torch.cuda.get_device_name(0) if device == 'cuda' else ''} | "
-          f"{len(train_ids)} train, {len(val_ids)} val tiles", flush=True)
+    print(
+        f"device {device} {torch.cuda.get_device_name(0) if device == 'cuda' else ''} | "
+        f"{len(train_ids)} train, {len(val_ids)} val tiles",
+        flush=True,
+    )
     cpu = bench_val_search(a.val_probs, a.train_csv, a.workers)
-    print("CPU validation:", json.dumps({k: round(v, 4) if isinstance(v, float) else v for k, v in cpu.items()}),
-          flush=True)
+    print(
+        "CPU validation:",
+        json.dumps({k: round(v, 4) if isinstance(v, float) else v for k, v in cpu.items()}),
+        flush=True,
+    )
     results = {}
     for name in a.configs.split(","):
         cfg = CONFIGS[name]
@@ -183,11 +231,11 @@ def main(argv=None):
             if bs < 1:
                 break
             try:
-                r = bench_train(cfg, a.data_dir, train_ids, mpps, labels, a.iters, a.warmup, bs,
-                                a.workers, device)
+                r = bench_train(cfg, a.data_dir, train_ids, mpps, labels, a.iters, a.warmup, bs, a.workers, device)
                 model = r.pop("model")
-                r["infer_s_per_tile"] = bench_infer(model, a.data_dir, val_ids[:a.infer_tiles], mpps,
-                                                    bs * 2, a.workers, device)
+                r["infer_s_per_tile"] = bench_infer(
+                    model, a.data_dir, val_ids[: a.infer_tiles], mpps, bs * 2, a.workers, device
+                )
                 del model
                 r["batch_size"] = bs
                 r.update(project(r, cpu, len(train_ids), len(val_ids), bs, a.budget_hours))
@@ -203,15 +251,19 @@ def main(argv=None):
         print(name, json.dumps({k: round(v, 4) if isinstance(v, float) else v for k, v in r.items()}), flush=True)
     with open(a.out, "w") as f:
         json.dump({"cpu": cpu, "configs": results, "args": vars(a)}, f, indent=1)
-    print("\nconfig               batch s/it   train/ep  val/ep  epoch   mem GiB  epochs<=%.1fh (eval 1 / 2)"
-          % a.budget_hours)
+    print(
+        "\nconfig               batch s/it   train/ep  val/ep  epoch   mem GiB  epochs<=%.1fh (eval 1 / 2)"
+        % a.budget_hours
+    )
     for name, r in results.items():
         if "error" in r:
             print(f"{name:20s} {r['error']}")
             continue
-        print(f"{name:20s} {r['batch_size']:5d} {r['train_s_per_it']:.3f}  {r['train_epoch_s']:7.0f}s {r['val_epoch_s']:6.0f}s "
-              f"{r['epoch_s']:6.0f}s  {r['peak_mem_gib']:6.2f}   {r['max_epochs_eval_every_1']} / "
-              f"{r['max_epochs_eval_every_2']}")
+        print(
+            f"{name:20s} {r['batch_size']:5d} {r['train_s_per_it']:.3f}  {r['train_epoch_s']:7.0f}s {r['val_epoch_s']:6.0f}s "
+            f"{r['epoch_s']:6.0f}s  {r['peak_mem_gib']:6.2f}   {r['max_epochs_eval_every_1']} / "
+            f"{r['max_epochs_eval_every_2']}"
+        )
 
 
 if __name__ == "__main__":

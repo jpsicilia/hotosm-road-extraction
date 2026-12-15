@@ -13,6 +13,7 @@ texture (std below --min-std, e.g. water or no-data) are not matched. Positions 
 a group with two tiles on one position is reported as a conflict.
 Only counts are reported: the mosaics are NOT used for anything here.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -102,12 +103,18 @@ def build(ids, cities, E, max_rms, ratio, min_std):
 def summary(ids, pairs, comp, conflicts):
     sizes = collections.Counter(comp.values())
     with_nb = len({i for p in pairs for i in p[:2]})
-    return {"tiles": len(ids), "pairs": len(pairs), "pairs_H": sum(p[2] == "H" for p in pairs),
-            "pairs_V": sum(p[2] == "V" for p in pairs), "mosaics": len(sizes),
-            "tiles_with_neighbour": with_nb, "fraction_with_neighbour": with_nb / len(ids),
-            "largest_mosaic": max(sizes.values()) if sizes else 0,
-            "mosaic_size_quartiles": [float(x) for x in np.percentile(list(sizes.values()), [25, 50, 75])] if sizes else [],
-            "position_conflicts": conflicts}
+    return {
+        "tiles": len(ids),
+        "pairs": len(pairs),
+        "pairs_H": sum(p[2] == "H" for p in pairs),
+        "pairs_V": sum(p[2] == "V" for p in pairs),
+        "mosaics": len(sizes),
+        "tiles_with_neighbour": with_nb,
+        "fraction_with_neighbour": with_nb / len(ids),
+        "largest_mosaic": max(sizes.values()) if sizes else 0,
+        "mosaic_size_quartiles": [float(x) for x in np.percentile(list(sizes.values()), [25, 50, 75])] if sizes else [],
+        "position_conflicts": conflicts,
+    }
 
 
 def check(ids, pairs, mosaic_csv):
@@ -128,10 +135,15 @@ def check(ids, pairs, mosaic_csv):
     # label mosaics may well be neighbours (no labelled road crosses their border): not checkable.
     same = [p for p in img if p[0] in lab and p[1] in lab and lab[p[0]][0] == lab[p[1]][0]]
     agree = [p for p in same if p in label_pairs]
-    return {"label_pairs": len(label_pairs), "image_pairs": len(img),
-            "label_pairs_found": len(label_pairs & img), "recall_of_label_pairs": len(label_pairs & img) / len(label_pairs),
-            "image_pairs_in_same_label_mosaic": len(same), "of_which_agree": len(agree),
-            "precision_on_checkable": len(agree) / len(same) if same else float("nan")}
+    return {
+        "label_pairs": len(label_pairs),
+        "image_pairs": len(img),
+        "label_pairs_found": len(label_pairs & img),
+        "recall_of_label_pairs": len(label_pairs & img) / len(label_pairs),
+        "image_pairs_in_same_label_mosaic": len(same),
+        "of_which_agree": len(agree),
+        "precision_on_checkable": len(agree) / len(same) if same else float("nan"),
+    }
 
 
 def main(argv=None):
@@ -149,8 +161,10 @@ def main(argv=None):
     cities = [city_of(float(m)) for m in df["metres_per_pixel"]]
     E = load_edges(a.images, ids)
     pairs, pos, comp, conflicts = build(ids, cities, E, a.max_rms, a.ratio, a.min_std)
-    res = {"params": {"max_rms": a.max_rms, "ratio": a.ratio, "min_std": a.min_std},
-           **summary(ids, pairs, comp, conflicts)}
+    res = {
+        "params": {"max_rms": a.max_rms, "ratio": a.ratio, "min_std": a.min_std},
+        **summary(ids, pairs, comp, conflicts),
+    }
     if a.check_mosaic:
         res["check_vs_label_mosaics"] = check(ids, pairs, a.check_mosaic)
     print(json.dumps(res, indent=1))

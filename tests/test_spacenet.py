@@ -1,4 +1,5 @@
 """E10 SpaceNet preparation: stretch, scale, tiling, no-data filter, line clipping (no network)."""
+
 import numpy as np
 import shapely
 
@@ -68,8 +69,10 @@ def test_prepare_image_scales_lines_with_the_image_and_drops_nodata():
 def test_mixed_batch_sampler_composition_and_count():
     import torch
     from roadseg.dataset import MixedBatchSampler
-    main = torch.utils.data.RandomSampler(range(100), replacement=True, num_samples=10 * 11,
-                                          generator=torch.Generator().manual_seed(0))
+
+    main = torch.utils.data.RandomSampler(
+        range(100), replacement=True, num_samples=10 * 11, generator=torch.Generator().manual_seed(0)
+    )
     s = MixedBatchSampler(main, main_size=100, extra_size=40, batch_size=16, extra_per_batch=5, num_batches=10)
     batches = list(s)
     assert len(batches) == len(s) == 10
@@ -88,26 +91,59 @@ def test_train_cli_with_extra_tiles(tmp_path, monkeypatch):
     from roadseg import train as train_mod
 
     rng = np.random.default_rng(0)
-    ours = {"ID_A": "MULTILINESTRING ((0 30, 256 90))", "ID_B": "MULTILINESTRING EMPTY",
-            "ID_C": "MULTILINESTRING ((100 0, 120 256))", "ID_D": "MULTILINESTRING ((0 200, 256 210))"}
+    ours = {
+        "ID_A": "MULTILINESTRING ((0 30, 256 90))",
+        "ID_B": "MULTILINESTRING EMPTY",
+        "ID_C": "MULTILINESTRING ((100 0, 120 256))",
+        "ID_D": "MULTILINESTRING ((0 200, 256 210))",
+    }
     for d, ids in (("ours", ours), ("extra", {f"SN3_x{i}": "MULTILINESTRING ((0 128, 256 128))" for i in range(3)})):
         (tmp_path / d / "images").mkdir(parents=True)
         for tid in ids:
-            Image.fromarray(rng.integers(0, 255, (256, 256, 3), dtype=np.uint8)).save(tmp_path / d / "images" / f"{tid}.png")
+            Image.fromarray(rng.integers(0, 255, (256, 256, 3), dtype=np.uint8)).save(
+                tmp_path / d / "images" / f"{tid}.png"
+            )
     pd.DataFrame({"ID": list(ours), "geometry": list(ours.values()), "metres_per_pixel": "0.2953"}).to_csv(
-        tmp_path / "Train.csv", index=False)
-    pd.DataFrame({"ID": [f"SN3_x{i}" for i in range(3)], "geometry": "MULTILINESTRING ((0 128, 256 128))",
-                  "metres_per_pixel": 0.295, "city": "Khartoum"}).to_csv(tmp_path / "tiles.csv", index=False)
+        tmp_path / "Train.csv", index=False
+    )
+    pd.DataFrame(
+        {
+            "ID": [f"SN3_x{i}" for i in range(3)],
+            "geometry": "MULTILINESTRING ((0 128, 256 128))",
+            "metres_per_pixel": 0.295,
+            "city": "Khartoum",
+        }
+    ).to_csv(tmp_path / "tiles.csv", index=False)
     ids = list(ours)
     monkeypatch.setattr(train_mod, "load_folds", lambda path: None)
     monkeypatch.setattr(train_mod, "split", lambda folds, fold: (ids, ids[:2]))
     real_build = model_mod.build_model
     monkeypatch.setattr(train_mod, "build_model", lambda pretrained=True, **kw: real_build(pretrained=False, **kw))
     run = tmp_path / "run"
-    train_mod.main(["--data-dir", str(tmp_path / "ours"), "--train-csv", str(tmp_path / "Train.csv"),
-                    "--mosaic-csv", "unused", "--epochs", "1", "--batch-size", "2", "--workers", "0",
-                    "--out", str(run), "--extra-data-dir", str(tmp_path / "extra"),
-                    "--extra-csv", str(tmp_path / "tiles.csv"), "--extra-per-batch", "1"])
+    train_mod.main(
+        [
+            "--data-dir",
+            str(tmp_path / "ours"),
+            "--train-csv",
+            str(tmp_path / "Train.csv"),
+            "--mosaic-csv",
+            "unused",
+            "--epochs",
+            "1",
+            "--batch-size",
+            "2",
+            "--workers",
+            "0",
+            "--out",
+            str(run),
+            "--extra-data-dir",
+            str(tmp_path / "extra"),
+            "--extra-csv",
+            str(tmp_path / "tiles.csv"),
+            "--extra-per-batch",
+            "1",
+        ]
+    )
     h = json.load(open(run / "history.json"))
     assert h["args"]["extra_per_batch"] == 1 and np.isfinite(h["history"][0]["train_loss"])
     assert set(h["best"]["f1_by_city"]) <= {"Freetown"}  # validation only on our tiles

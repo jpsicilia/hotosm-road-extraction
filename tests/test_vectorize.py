@@ -1,4 +1,5 @@
 """Round trip: true labels -> 5 px band mask -> vectoriser. Must not shift lines (D5: |s| < 0.05 px)."""
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -38,8 +39,10 @@ def train_rows():
 def test_round_trip_shift_on_train_labels(train_rows):
     rows = list(zip(train_rows["geometry"], train_rows["metres_per_pixel"].astype(float)))
     shift, counts = round_trip(rows)
-    print(f"\nround trip on {len(rows)} non-empty train tiles: shift sx={shift[0]:+.4f} sy={shift[1]:+.4f} px, "
-          f"buffered F1={counts.f1:.4f} (P={counts.precision:.4f}, R={counts.recall:.4f})")
+    print(
+        f"\nround trip on {len(rows)} non-empty train tiles: shift sx={shift[0]:+.4f} sy={shift[1]:+.4f} px, "
+        f"buffered F1={counts.f1:.4f} (P={counts.precision:.4f}, R={counts.recall:.4f})"
+    )
     assert np.all(np.abs(shift) < MAX_SHIFT_PX), shift
     assert counts.f1 > 0.995
 
@@ -55,6 +58,7 @@ def test_round_trip_shift_per_city(train_rows, city):
 def test_round_trip_keeps_graph_connected(train_rows):
     """Refinement must not split traces at junctions (it did once: approx APLS 0.78 instead of 0.98)."""
     from roadseg.metric import apls_tile, mean_defined, topo_tile
+
     sel = train_rows.sample(300, random_state=1)
     apls, topo = [], []
     for wkt, mpp in zip(sel["geometry"], sel["metres_per_pixel"].astype(float)):

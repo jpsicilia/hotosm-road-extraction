@@ -1,4 +1,5 @@
 """scripts/diagnose_empty.py: component filter, tile rules and the two empty-tile conventions."""
+
 import importlib.util
 import os
 
@@ -6,7 +7,8 @@ import shapely
 from shapely.geometry import LineString, MultiLineString
 
 spec = importlib.util.spec_from_file_location(
-    "diagnose_empty", os.path.join(os.path.dirname(__file__), "..", "scripts", "diagnose_empty.py"))
+    "diagnose_empty", os.path.join(os.path.dirname(__file__), "..", "scripts", "diagnose_empty.py")
+)
 de = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(de)
 
@@ -25,8 +27,7 @@ def test_rules_and_conventions():
     m = 0.2953
     full = {"counts": (10.0, 10.0, 10.0, 10.0), "apls": 1.0, "topo": 1.0, "pred_empty": False, "len_m": 3.0}
     fp = {"counts": (0.0, 20.0, 0.0, 0.0), "apls": 0.0, "topo": 0.0, "pred_empty": False, "len_m": 6.0}
-    tiles = [{"pmax": 0.9, "gt_empty": False, "rows": {"k": full}},
-             {"pmax": 0.35, "gt_empty": True, "rows": {"k": fp}}]
+    tiles = [{"pmax": 0.9, "gt_empty": False, "rows": {"k": full}}, {"pmax": 0.35, "gt_empty": True, "rows": {"k": fp}}]
     gt_empty = [False, True]
     base = de.apply_rules(tiles, "k", 0.0, 0.0)
     assert base[1] is fp
@@ -42,6 +43,7 @@ def test_rules_and_conventions():
 def test_close_gaps_needs_probability_along_the_bridge():
     import numpy as np
     from roadseg.vectorize import bridge_min_prob, close_gaps
+
     a, b = LineString([(10.5, 50.5), (40.5, 50.5)]), LineString([(55.5, 50.5), (90.5, 50.5)])  # 15 px gap
     field = np.zeros((100, 100), np.float32)
     field[50, 10:91] = 0.08  # weak road response across the gap
@@ -54,7 +56,9 @@ def test_close_gaps_needs_probability_along_the_bridge():
 
 def test_mosaic_clip_shifts_lines_into_each_tile():
     spec2 = importlib.util.spec_from_file_location(
-        "mosaic_vectorize", os.path.join(os.path.dirname(__file__), "..", "scripts", "experiments", "mosaic_vectorize.py"))
+        "mosaic_vectorize",
+        os.path.join(os.path.dirname(__file__), "..", "scripts", "experiments", "mosaic_vectorize.py"),
+    )
     mv = importlib.util.module_from_spec(spec2)
     spec2.loader.exec_module(mv)
     g = MultiLineString([LineString([(100, 128), (400, 128)])])  # crosses from tile (0,0) into tile (1,0)

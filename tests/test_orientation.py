@@ -1,4 +1,5 @@
 """E09: road-orientation target, dataset augmentation, second decoder head, loss and CLI wiring."""
+
 import numpy as np
 import pytest
 import torch
@@ -97,6 +98,7 @@ def test_orientation_model_heads_and_inference_output():
 
 def test_orientation_loss_ignores_background_and_empty_batches():
     from roadseg.train import orientation_loss
+
     logits = torch.randn(2, 36, 8, 8, requires_grad=True)
     empty = torch.full((2, 8, 8), ORIENT_IGNORE)
     loss = orientation_loss(logits, empty)
@@ -122,17 +124,48 @@ def test_train_and_predict_cli_with_orientation(data_dir, tmp_path, monkeypatch)
     real_build = model_mod.build_model
     monkeypatch.setattr(train_mod, "build_model", lambda pretrained=True, **kw: real_build(pretrained=False, **kw))
     csv = tmp_path / "Train.csv"
-    pd.DataFrame({"ID": ids, "geometry": [WKTS[i] for i in ids],
-                  "metres_per_pixel": [f"{MPPS[i]:.4f}" for i in ids]}).to_csv(csv, index=False)
+    pd.DataFrame(
+        {"ID": ids, "geometry": [WKTS[i] for i in ids], "metres_per_pixel": [f"{MPPS[i]:.4f}" for i in ids]}
+    ).to_csv(csv, index=False)
     run = tmp_path / "run"
-    train_mod.main(["--data-dir", data_dir, "--train-csv", str(csv), "--mosaic-csv", "unused", "--epochs", "1",
-                    "--batch-size", "2", "--workers", "0", "--out", str(run), "--orientation-weight", "0.5"])
+    train_mod.main(
+        [
+            "--data-dir",
+            data_dir,
+            "--train-csv",
+            str(csv),
+            "--mosaic-csv",
+            "unused",
+            "--epochs",
+            "1",
+            "--batch-size",
+            "2",
+            "--workers",
+            "0",
+            "--out",
+            str(run),
+            "--orientation-weight",
+            "0.5",
+        ]
+    )
     ck = torch.load(run / "best.pt", weights_only=True)
     assert ck["orientation_classes"] == 36 and any(k.startswith("orientation_head") for k in ck["model"])
     assert np.isfinite(json.load(open(run / "history.json"))["history"][0]["train_loss"])
     test_csv = tmp_path / "Test.csv"
     pd.DataFrame({"ID": ids, "metres_per_pixel": [f"{MPPS[i]:.4f}" for i in ids]}).to_csv(test_csv, index=False)
     sub = tmp_path / "submission.csv"
-    predict_mod.main(["--data-dir", data_dir, "--test-csv", str(test_csv), "--checkpoint", str(run / "best.pt"),
-                      "--out", str(sub), "--workers", "0"])
+    predict_mod.main(
+        [
+            "--data-dir",
+            data_dir,
+            "--test-csv",
+            str(test_csv),
+            "--checkpoint",
+            str(run / "best.pt"),
+            "--out",
+            str(sub),
+            "--workers",
+            "0",
+        ]
+    )
     assert not check_submission(str(sub), ids)

@@ -15,6 +15,7 @@ Two conventions for tiles where truth and prediction are both empty (the officia
   V1 = hypothesis: such tiles score 1 in APLS and TOPO (SpaceNet-style "both empty = perfect").
 F1 is micro over lengths in both: an empty tile adds nothing to it.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -50,6 +51,7 @@ def drop_short_components(geom, min_len_px: float):
             parent[i] = parent[parent[i]]
             i = parent[i]
         return i
+
     tree = shapely.STRtree(parts)
     for i, p in enumerate(parts):
         for j in tree.query(p, predicate="intersects"):
@@ -76,8 +78,13 @@ def _tile(args):
                 r = prev[1]
             else:
                 c = tile_counts(g, truth, mpp)
-                r = {"counts": (c.pred_in, c.pred_len, c.true_in, c.true_len), "apls": apls_tile(g, truth, mpp),
-                     "topo": topo_tile(g, truth, mpp), "pred_empty": g.is_empty, "len_m": g.length * mpp}
+                r = {
+                    "counts": (c.pred_in, c.pred_len, c.true_in, c.true_len),
+                    "apls": apls_tile(g, truth, mpp),
+                    "topo": topo_tile(g, truth, mpp),
+                    "pred_empty": g.is_empty,
+                    "len_m": g.length * mpp,
+                }
             out["rows"][(thr, L)] = r
             prev = (g, r)
     return out
@@ -94,7 +101,7 @@ def score(rows, mpps, gt_empty, convention: str) -> dict:
         per_city[c] += LengthCounts(*r["counts"])
         a, t = r["apls"], r["topo"]
         if ge and r["pred_empty"]:
-            a = t = (1.0 if convention == "V1" else None)
+            a = t = 1.0 if convention == "V1" else None
         apls.setdefault(c, []).append(a)
         topo.setdefault(c, []).append(t)
 
@@ -106,21 +113,34 @@ def score(rows, mpps, gt_empty, convention: str) -> dict:
     all_counts = LengthCounts()
     for v in per_city.values():
         all_counts += v
-    return {"combined_mix": weighted_total(comb), "f1_mix": weighted_total(f1),
-            "apls_mix": weighted_total({c: mean(apls[c]) for c in f1}),
-            "topo_mix": weighted_total({c: mean(topo[c]) for c in f1})}
+    return {
+        "combined_mix": weighted_total(comb),
+        "f1_mix": weighted_total(f1),
+        "apls_mix": weighted_total({c: mean(apls[c]) for c in f1}),
+        "topo_mix": weighted_total({c: mean(topo[c]) for c in f1}),
+    }
 
 
 def empty_row(r, true_len):
-    return {"counts": (0.0, 0.0, 0.0, true_len), "apls": None if true_len == 0 else 0.0,
-            "topo": None if true_len == 0 else 0.0, "pred_empty": True, "len_m": 0.0}
+    return {
+        "counts": (0.0, 0.0, 0.0, true_len),
+        "apls": None if true_len == 0 else 0.0,
+        "topo": None if true_len == 0 else 0.0,
+        "pred_empty": True,
+        "len_m": 0.0,
+    }
 
 
 def perfect_row(true_len):
     if true_len == 0:
         return empty_row(None, 0.0)
-    return {"counts": (true_len, true_len, true_len, true_len), "apls": 1.0, "topo": 1.0, "pred_empty": False,
-            "len_m": None}
+    return {
+        "counts": (true_len, true_len, true_len, true_len),
+        "apls": 1.0,
+        "topo": 1.0,
+        "pred_empty": False,
+        "len_m": None,
+    }
 
 
 def apply_rules(tiles, key, p, lt_m):
@@ -150,7 +170,7 @@ def main(argv=None):
     lengths = [float(x) for x in a.min_comp_m.split(",")]
     ids, mpps, probs = load_probs(a.probs)
     if a.limit:
-        ids, mpps, probs = ids[:a.limit], mpps[:a.limit], probs[:a.limit]
+        ids, mpps, probs = ids[: a.limit], mpps[: a.limit], probs[: a.limit]
     labels, _ = load_truths(a.train_csv)
     truths = truths_for(ids, labels)
     jobs = ((probs[i], truths[i], mpps[i], thresholds, lengths) for i in range(len(ids)))
@@ -183,10 +203,17 @@ def main(argv=None):
     # 3. Post-processing grid (thresholds x L x p x Lt).
     grid = []
     for thr, L in itertools.product(thresholds, lengths):
-        for p, lt in itertools.product([float(x) for x in a.pmax.split(",")], [float(x) for x in a.min_len_m.split(",")]):
+        for p, lt in itertools.product(
+            [float(x) for x in a.pmax.split(",")], [float(x) for x in a.min_len_m.split(",")]
+        ):
             r = apply_rules(tiles, (thr, L), p, lt)
-            row = {"threshold": thr, "min_comp_m": L, "pmax": p, "min_len_m": lt,
-                   "pred_empty": int(sum(x["pred_empty"] for x in r))}
+            row = {
+                "threshold": thr,
+                "min_comp_m": L,
+                "pmax": p,
+                "min_len_m": lt,
+                "pred_empty": int(sum(x["pred_empty"] for x in r)),
+            }
             for conv in ("V0", "V1"):
                 s = score(r, mpps, gt_empty, conv)
                 row.update({f"{k}_{conv}": v for k, v in s.items()})

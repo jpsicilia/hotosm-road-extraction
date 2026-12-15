@@ -1,4 +1,5 @@
 """TTA kernel module: checkpoint identity checks, saved-probability check, outputs."""
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -22,8 +23,18 @@ def setup(tmp_path):
     torch.manual_seed(0)
     model = build_model(pretrained=False).eval()
     ck = tmp_path / "best.pt"
-    torch.save({"model": model.state_dict(), "threshold": 0.1, "encoder": "resnet34", "vit_input": 448,
-                "orientation_classes": 0, "epoch": 7, "fold": 2}, ck)
+    torch.save(
+        {
+            "model": model.state_dict(),
+            "threshold": 0.1,
+            "encoder": "resnet34",
+            "vit_input": 448,
+            "orientation_classes": 0,
+            "epoch": 7,
+            "fold": 2,
+        },
+        ck,
+    )
     probs = tta._probs(model, str(tmp_path), IDS[:2], MPPS, "cpu", False, 2, 0)
     saved = tmp_path / "val_probs.npz"
     save_probs(str(saved), IDS[:2], [MPPS[i] for i in IDS[:2]], list(probs))
@@ -35,7 +46,12 @@ def setup(tmp_path):
 def test_spec_parse_keeps_paths_with_colons():
     s = tta.ModelSpec.parse("convnext_small:3:24:/a/b/best.pt:/c:d/val_probs.npz")
     assert (s.encoder, s.fold, s.epoch, s.checkpoint, s.saved_val) == (
-        "convnext_small", 3, 24, "/a/b/best.pt", "/c:d/val_probs.npz")
+        "convnext_small",
+        3,
+        24,
+        "/a/b/best.pt",
+        "/c:d/val_probs.npz",
+    )
 
 
 @pytest.mark.parametrize("field,value", [("encoder", "convnext_small"), ("fold", 1), ("epoch", 8)])
@@ -61,8 +77,24 @@ def test_cli_writes_outputs_and_fails_on_foreign_saved_probs(setup):
     root, ck, saved, test_csv = setup
     out = root / "out"
     spec = f"resnet34:2:7:{ck}:{saved}"
-    tta.main(["--data-dir", str(root), "--test-csv", str(test_csv), "--out", str(out), "--workers", "0",
-              "--batch-size", "2", "--model", spec, "--model", spec])
+    tta.main(
+        [
+            "--data-dir",
+            str(root),
+            "--test-csv",
+            str(test_csv),
+            "--out",
+            str(out),
+            "--workers",
+            "0",
+            "--batch-size",
+            "2",
+            "--model",
+            spec,
+            "--model",
+            spec,
+        ]
+    )
     ids, _, val = load_probs(str(out / "resnet34_fold2_val_tta.npz"))
     assert ids == IDS[:2] and val.shape == (2, 256, 256)
     ids, _, test = load_probs(str(out / "resnet34_test_tta.npz"))
@@ -75,5 +107,19 @@ def test_cli_writes_outputs_and_fails_on_foreign_saved_probs(setup):
     foreign = root / "foreign.npz"
     save_probs(str(foreign), ids2, mpps2, list(np.clip(p.astype(np.float32) + 0.2, 0, 1)))
     with pytest.raises(ValueError, match="does not reproduce"):
-        tta.main(["--data-dir", str(root), "--test-csv", str(test_csv), "--out", str(out), "--workers", "0",
-                  "--batch-size", "2", "--model", f"resnet34:2:7:{ck}:{foreign}"])
+        tta.main(
+            [
+                "--data-dir",
+                str(root),
+                "--test-csv",
+                str(test_csv),
+                "--out",
+                str(out),
+                "--workers",
+                "0",
+                "--batch-size",
+                "2",
+                "--model",
+                f"resnet34:2:7:{ck}:{foreign}",
+            ]
+        )

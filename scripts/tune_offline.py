@@ -13,6 +13,7 @@ Fold 0 holds only ~30 Nairobi and ~28 Stellenbosch tiles: their columns are nois
 The skeleton depends only on the threshold, so each tile is traced once per threshold and every
 post-processing combination reuses those traces.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -74,13 +75,24 @@ def run_grid(probs, truths, mpps, thresholds, gaps, spurs, topology=True, worker
     rows = []
     for key in per_tile[0] if per_tile else []:
         s = summarise_tiles([t[key] for t in per_tile], mpps, topology)
-        row = {"threshold": key[0], "close_gaps_m": key[1], "prune_spurs_m": key[2],
-               "f1": s["f1"], "precision": s["precision"], "recall": s["recall"], "f1_mix": s["f1_test_mix"]}
+        row = {
+            "threshold": key[0],
+            "close_gaps_m": key[1],
+            "prune_spurs_m": key[2],
+            "f1": s["f1"],
+            "precision": s["precision"],
+            "recall": s["recall"],
+            "f1_mix": s["f1_test_mix"],
+        }
         for c in CITIES:
             row[f"f1_{c}"] = s["f1_by_city"].get(c, np.nan)
         if topology:
-            row.update(apls_approx=s["apls_approx"], topo_approx=s["topo_approx"],
-                       combined_approx=s["combined_approx"], combined_mix=s["combined_test_mix"])
+            row.update(
+                apls_approx=s["apls_approx"],
+                topo_approx=s["topo_approx"],
+                combined_approx=s["combined_approx"],
+                combined_mix=s["combined_test_mix"],
+            )
             for c in CITIES:
                 row[f"apls_{c}"] = s["apls_by_city"].get(c, np.nan)
                 row[f"topo_{c}"] = s["topo_by_city"].get(c, np.nan)
@@ -91,17 +103,25 @@ def run_grid(probs, truths, mpps, thresholds, gaps, spurs, topology=True, worker
 
 def report(df: pd.DataFrame, topology: bool, top: int = 15) -> str:
     key = "combined_mix" if topology else "f1_mix"
-    cols = ["threshold", "close_gaps_m", "prune_spurs_m", "f1_Freetown", "f1_Nairobi", "f1_Stellenbosch",
-            "f1_mix"]
+    cols = ["threshold", "close_gaps_m", "prune_spurs_m", "f1_Freetown", "f1_Nairobi", "f1_Stellenbosch", "f1_mix"]
     if topology:
-        cols += ["apls_approx", "topo_approx", "combined_Freetown", "combined_Nairobi",
-                 "combined_Stellenbosch", "combined_mix"]
+        cols += [
+            "apls_approx",
+            "topo_approx",
+            "combined_Freetown",
+            "combined_Nairobi",
+            "combined_Stellenbosch",
+            "combined_mix",
+        ]
     best = df.sort_values(key, ascending=False)
     base = df[(df.close_gaps_m == 0) & (df.prune_spurs_m == 0)].sort_values(key, ascending=False)
-    lines = [f"Top {top} by {key} (~ = APPROXIMATE APLS/TOPO, not the official metric):",
-             best[cols].head(top).round(4).to_string(index=False),
-             "", "Best without post-processing (baseline):",
-             base[cols].head(1).round(4).to_string(index=False)]
+    lines = [
+        f"Top {top} by {key} (~ = APPROXIMATE APLS/TOPO, not the official metric):",
+        best[cols].head(top).round(4).to_string(index=False),
+        "",
+        "Best without post-processing (baseline):",
+        base[cols].head(1).round(4).to_string(index=False),
+    ]
     if len(base):
         gain = best.iloc[0][key] - base.iloc[0][key]
         lines.append(f"\nGain of the best combination over the baseline in {key}: {gain:+.4f}")
@@ -123,7 +143,7 @@ def main(argv=None):
 
     ids, mpps, probs = load_probs(a.val_probs)
     if a.limit:
-        ids, mpps, probs = ids[:a.limit], mpps[:a.limit], probs[:a.limit]
+        ids, mpps, probs = ids[: a.limit], mpps[: a.limit], probs[: a.limit]
     labels, _ = load_truths(a.train_csv)
     missing = [i for i in ids if i not in labels]
     if missing:
@@ -132,8 +152,11 @@ def main(argv=None):
     n_city = pd.Series([city_of(m) for m in mpps]).value_counts().to_dict()
     thresholds, gaps, spurs = floats(a.thresholds), floats(a.close_gaps_m), floats(a.prune_spurs_m)
     topology = not a.no_topology
-    print(f"{len(ids)} tiles {n_city} | {len(thresholds)} thresholds x {len(gaps)} gaps x {len(spurs)} spurs "
-          f"= {len(thresholds) * len(gaps) * len(spurs)} combinations | workers {a.workers}", flush=True)
+    print(
+        f"{len(ids)} tiles {n_city} | {len(thresholds)} thresholds x {len(gaps)} gaps x {len(spurs)} spurs "
+        f"= {len(thresholds) * len(gaps) * len(spurs)} combinations | workers {a.workers}",
+        flush=True,
+    )
     t0 = time.time()
     df = run_grid(list(probs), truths, mpps, thresholds, gaps, spurs, topology, a.workers)
     print(f"done in {time.time() - t0:.0f}s\n")

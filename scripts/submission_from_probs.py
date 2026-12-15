@@ -7,6 +7,7 @@
 
 Validates the file against Test.csv. --compare reports the share of tiles with identical geometry.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -31,8 +32,12 @@ def main(argv=None):
     ap.add_argument("--test-csv", default=os.path.join(ROOT, "data", "zindi", "Test.csv"))
     ap.add_argument("--close-gaps-m", type=float, default=0.0)
     ap.add_argument("--prune-spurs-m", type=float, default=0.0)
-    ap.add_argument("--empty-if-max-below", type=float, default=0.0,
-                    help="declare a tile empty if its maximum probability is below this (0 = off)")
+    ap.add_argument(
+        "--empty-if-max-below",
+        type=float,
+        default=0.0,
+        help="declare a tile empty if its maximum probability is below this (0 = off)",
+    )
     ap.add_argument("--workers", type=int, default=min(8, (os.cpu_count() or 2) - 1))
     ap.add_argument("--compare", default=None, help="another submission to compare geometries with")
     a = ap.parse_args(argv)
@@ -45,6 +50,7 @@ def main(argv=None):
     geoms = vectorize_many(list(probs), a.threshold, a.workers, mpps, a.close_gaps_m, a.prune_spurs_m)
     if a.empty_if_max_below > 0:
         from shapely.geometry import MultiLineString
+
         pmax = probs.reshape(len(probs), -1).max(axis=1)
         geoms = [MultiLineString() if m < a.empty_if_max_below else g for g, m in zip(geoms, pmax)]
         print(f"empty-if-max-below {a.empty_if_max_below}: {(pmax < a.empty_if_max_below).sum()} tiles below")
@@ -52,9 +58,11 @@ def main(argv=None):
     write_submission(a.out, ids, geoms, expected_ids=test_ids)
     errors = check_submission(a.out, test_ids)
     sub = pd.read_csv(a.out, keep_default_na=False).set_index("ID")
-    print(f"{a.out}: threshold {a.threshold}, close_gaps_m {a.close_gaps_m}, prune_spurs_m {a.prune_spurs_m} | "
-          f"{time.time() - t0:.0f}s | errors {len(errors)} | rows {len(sub)} | "
-          f"empty_if_max_below {a.empty_if_max_below} | non-empty {(sub.geometry != 'MULTILINESTRING EMPTY').mean():.1%}")
+    print(
+        f"{a.out}: threshold {a.threshold}, close_gaps_m {a.close_gaps_m}, prune_spurs_m {a.prune_spurs_m} | "
+        f"{time.time() - t0:.0f}s | errors {len(errors)} | rows {len(sub)} | "
+        f"empty_if_max_below {a.empty_if_max_below} | non-empty {(sub.geometry != 'MULTILINESTRING EMPTY').mean():.1%}"
+    )
     if errors:
         raise SystemExit(f"INVALID submission: {errors[:5]}")
     if a.compare:

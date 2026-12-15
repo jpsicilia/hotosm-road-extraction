@@ -16,6 +16,7 @@ mosaic mode), and zeroing the probability on no-data pixels (RGB all 0). Scores:
 APLS / TOPO per tile, combined~ to the test mix, both empty-tile conventions (V0 ours, V1 both-empty = 1; see
 scripts/diagnose_empty.py).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -64,8 +65,11 @@ def clip_to_tile(geom, col: int, row: int):
     if geom.is_empty:
         return MultiLineString()
     part = shapely.clip_by_rect(geom, x0, y0, x0 + TILE, y0 + TILE)
-    lines = [LineString(np.asarray(p.coords) - (x0, y0)) for p in shapely.get_parts(part)
-             if p.geom_type == "LineString" and p.length > 0]
+    lines = [
+        LineString(np.asarray(p.coords) - (x0, y0))
+        for p in shapely.get_parts(part)
+        if p.geom_type == "LineString" and p.length > 0
+    ]
     return finalise(lines)  # per-tile vertex cap, as in a submission
 
 
@@ -88,9 +92,9 @@ def _job(args):
     base = np.zeros((nrow * TILE, ncol * TILE), np.float32)
     nd = np.zeros_like(base, dtype=bool)
     for (i, c, r), p, z in zip(members, probs, nodata):
-        base[r * TILE:(r + 1) * TILE, c * TILE:(c + 1) * TILE] = p
+        base[r * TILE : (r + 1) * TILE, c * TILE : (c + 1) * TILE] = p
         if z is not None:
-            nd[r * TILE:(r + 1) * TILE, c * TILE:(c + 1) * TILE] = z
+            nd[r * TILE : (r + 1) * TILE, c * TILE : (c + 1) * TILE] = z
     mpp = float(np.median(mpps))
     out = {}
     traced = {}
@@ -105,8 +109,14 @@ def _job(args):
         for (i, c, r), truth, m in zip(members, truths, mpps):
             t = clip_to_tile(g, c, r)
             cnt = tile_counts(t, truth, m)
-            res.append({"counts": (cnt.pred_in, cnt.pred_len, cnt.true_in, cnt.true_len),
-                        "apls": apls_tile(t, truth, m), "topo": topo_tile(t, truth, m), "pred_empty": t.is_empty})
+            res.append(
+                {
+                    "counts": (cnt.pred_in, cnt.pred_len, cnt.true_in, cnt.true_len),
+                    "apls": apls_tile(t, truth, m),
+                    "topo": topo_tile(t, truth, m),
+                    "pred_empty": t.is_empty,
+                }
+            )
         out[cfg] = res
     return [i for i, _, _ in members], out
 
@@ -151,8 +161,15 @@ def main(argv=None):
             configs |= {(t, 0.6, (0.0, 0.0), L, 0) for L in floats(a.min_len_m)}
             configs |= {(t, 0.6, (0.0, 0.0), 0.0, int(z)) for z in a.nodata.split(",")}
     else:
-        configs |= set(itertools.product(floats(a.grid_thresholds), floats(a.simplify), gaps, floats(a.min_len_m),
-                                         [int(x) for x in a.nodata.split(",")]))
+        configs |= set(
+            itertools.product(
+                floats(a.grid_thresholds),
+                floats(a.simplify),
+                gaps,
+                floats(a.min_len_m),
+                [int(x) for x in a.nodata.split(",")],
+            )
+        )
     configs = sorted(configs)
     print(f"{len(configs)} configs x modes {a.modes}", flush=True)
     rows = []
@@ -160,12 +177,20 @@ def main(argv=None):
     for mode in a.modes.split(","):
         groups = layouts(a.mosaic_csv, ids) if mode == "mosaic" else [[(i, 0, 0)] for i in ids]
         if a.limit_groups:
-            groups = groups[:a.limit_groups]
+            groups = groups[: a.limit_groups]
+
         def jobs():
             for gm in groups:
-                yield (gm, [probs[pos[i]] for i, _, _ in gm], [nodata_mask(a.images, i) for i, _, _ in gm],
-                       [parse_wkt(labels[i]) for i, _, _ in gm], [mpps[pos[i]] for i, _, _ in gm], configs,
-                       mode == "mosaic")
+                yield (
+                    gm,
+                    [probs[pos[i]] for i, _, _ in gm],
+                    [nodata_mask(a.images, i) for i, _, _ in gm],
+                    [parse_wkt(labels[i]) for i, _, _ in gm],
+                    [mpps[pos[i]] for i, _, _ in gm],
+                    configs,
+                    mode == "mosaic",
+                )
+
         per_cfg = {c: {} for c in configs}
         with ProcessPoolExecutor(max_workers=a.workers) as ex:
             for done, (gids, out) in enumerate(ex.map(_job, jobs(), chunksize=4)):
@@ -177,9 +202,17 @@ def main(argv=None):
         for c in configs:
             res = [per_cfg[c][i] for i in order]
             thr, simplify, (gap_px, gap_prob), min_len_m, zero_nodata = c
-            row = {"mode": mode, "threshold": thr, "simplify": simplify, "gap_px": gap_px, "gap_prob": gap_prob,
-                   "min_len_m": min_len_m, "nodata": zero_nodata, "tiles": len(res),
-                   "pred_empty": int(sum(r["pred_empty"] for r in res))}
+            row = {
+                "mode": mode,
+                "threshold": thr,
+                "simplify": simplify,
+                "gap_px": gap_px,
+                "gap_prob": gap_prob,
+                "min_len_m": min_len_m,
+                "nodata": zero_nodata,
+                "tiles": len(res),
+                "pred_empty": int(sum(r["pred_empty"] for r in res)),
+            }
             for conv in ("V0", "V1"):
                 row.update({f"{k}_{conv}": v for k, v in de.score(res, m_order, ge, conv).items()})
             rows.append(row)

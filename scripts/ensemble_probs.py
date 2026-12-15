@@ -7,6 +7,7 @@
 All inputs must hold the same tile IDs (any order); the output keeps the order of the first input.
 Score the result with scripts/tune_offline.py like any single model.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -31,7 +32,7 @@ def average(paths: list[str]):
             raise SystemExit(f"{path} does not hold the same tile IDs as {paths[0]}")
         order = np.array([index[t] for t in ids])
         for start in range(0, len(ids), 256):  # in blocks: no full-size float32 temporary copy
-            acc[start:start + 256] += probs[order[start:start + 256]].astype(np.float32)
+            acc[start : start + 256] += probs[order[start : start + 256]].astype(np.float32)
         del probs
     acc /= len(paths)
     return ids, mpps, acc

@@ -1,4 +1,5 @@
 """Dataset, model and training/inference plumbing on CPU with synthetic tiles (no real training)."""
+
 import numpy as np
 import pytest
 import torch
@@ -36,6 +37,7 @@ def test_dihedral_matches_transformed_geometry(k):
     """Augmenting the mask array must equal rasterising the transformed polyline."""
     import shapely
     from shapely import affinity
+
     gt = parse_wkt("MULTILINESTRING ((13.2 40.7, 200.4 180.1, 230 20))")
     m = band_mask(gt)
     g = gt
@@ -77,6 +79,7 @@ def test_city_sampler_weights():
 
 def test_model_forward_and_encoder_keys():
     from torchvision.models import resnet34
+
     model = build_model(pretrained=False)
     with torch.no_grad():
         out = model(torch.zeros(2, 3, 256, 256))
@@ -154,14 +157,38 @@ def test_train_and_predict_cli_save_probs(data_dir, tmp_path, monkeypatch):
     real_build = model_mod.build_model
     monkeypatch.setattr(train_mod, "build_model", lambda pretrained=True, **kw: real_build(pretrained=False, **kw))
     csv = tmp_path / "Train.csv"
-    pd.DataFrame({"ID": ids, "geometry": [WKTS[i] for i in ids],
-                  "metres_per_pixel": [f"{MPPS[i]:.4f}" for i in ids]}).to_csv(csv, index=False)
+    pd.DataFrame(
+        {"ID": ids, "geometry": [WKTS[i] for i in ids], "metres_per_pixel": [f"{MPPS[i]:.4f}" for i in ids]}
+    ).to_csv(csv, index=False)
     run = tmp_path / "run"
     val_npz = tmp_path / "val_probs.npz"
-    train_mod.main(["--data-dir", data_dir, "--train-csv", str(csv), "--mosaic-csv", "unused", "--epochs", "1",
-                    "--batch-size", "2", "--workers", "0", "--encoder-lr-mult", "0.1", "--no-topology-report",
-                    "--out", str(run), "--save-val-probs", str(val_npz), "--log-every", "1"])
+    train_mod.main(
+        [
+            "--data-dir",
+            data_dir,
+            "--train-csv",
+            str(csv),
+            "--mosaic-csv",
+            "unused",
+            "--epochs",
+            "1",
+            "--batch-size",
+            "2",
+            "--workers",
+            "0",
+            "--encoder-lr-mult",
+            "0.1",
+            "--no-topology-report",
+            "--out",
+            str(run),
+            "--save-val-probs",
+            str(val_npz),
+            "--log-every",
+            "1",
+        ]
+    )
     import json
+
     rec = json.load(open(run / "history.json"))["history"][0]
     assert rec["train_seconds"] > 0 and rec["val_seconds"] > 0
     assert rec["val_predict_seconds"] > 0 and rec["val_search_seconds"] > 0
@@ -172,9 +199,26 @@ def test_train_and_predict_cli_save_probs(data_dir, tmp_path, monkeypatch):
     test_csv = tmp_path / "Test.csv"
     pd.DataFrame({"ID": ids, "metres_per_pixel": [f"{MPPS[i]:.4f}" for i in ids]}).to_csv(test_csv, index=False)
     sub, test_npz = tmp_path / "submission.csv", tmp_path / "test_probs.npz"
-    predict_mod.main(["--data-dir", data_dir, "--test-csv", str(test_csv), "--checkpoint", str(run / "best.pt"),
-                      "--out", str(sub), "--workers", "0", "--save-probs", str(test_npz),
-                      "--close-gaps-m", "3", "--prune-spurs-m", "2"])
+    predict_mod.main(
+        [
+            "--data-dir",
+            data_dir,
+            "--test-csv",
+            str(test_csv),
+            "--checkpoint",
+            str(run / "best.pt"),
+            "--out",
+            str(sub),
+            "--workers",
+            "0",
+            "--save-probs",
+            str(test_npz),
+            "--close-gaps-m",
+            "3",
+            "--prune-spurs-m",
+            "2",
+        ]
+    )
     assert load_probs(str(test_npz))[0] == ids
     assert not check_submission(str(sub), ids)
 
@@ -192,13 +236,36 @@ def test_train_stops_when_projection_exceeds_max_hours(data_dir, tmp_path, monke
     real_build = model_mod.build_model
     monkeypatch.setattr(train_mod, "build_model", lambda pretrained=True, **kw: real_build(pretrained=False, **kw))
     csv = tmp_path / "Train.csv"
-    pd.DataFrame({"ID": ids, "geometry": [WKTS[i] for i in ids],
-                  "metres_per_pixel": [f"{MPPS[i]:.4f}" for i in ids]}).to_csv(csv, index=False)
+    pd.DataFrame(
+        {"ID": ids, "geometry": [WKTS[i] for i in ids], "metres_per_pixel": [f"{MPPS[i]:.4f}" for i in ids]}
+    ).to_csv(csv, index=False)
     run = tmp_path / "run"
     with pytest.raises(SystemExit, match="projected"):
-        train_mod.main(["--data-dir", data_dir, "--train-csv", str(csv), "--mosaic-csv", "unused", "--epochs", "1000",
-                        "--batch-size", "2", "--workers", "0", "--no-topology-report", "--out", str(run),
-                        "--max-hours", "1e-6", "--eval-every", "2", "--first-eval-epoch", "1"])
+        train_mod.main(
+            [
+                "--data-dir",
+                data_dir,
+                "--train-csv",
+                str(csv),
+                "--mosaic-csv",
+                "unused",
+                "--epochs",
+                "1000",
+                "--batch-size",
+                "2",
+                "--workers",
+                "0",
+                "--no-topology-report",
+                "--out",
+                str(run),
+                "--max-hours",
+                "1e-6",
+                "--eval-every",
+                "2",
+                "--first-eval-epoch",
+                "1",
+            ]
+        )
     hist = json.load(open(run / "history.json"))["history"]
     assert len(hist) == 4  # stops at the guard epoch (4 by default), history kept on disk
     assert ["val" in r for r in hist] == [False, True, False, True]  # --eval-every 2
@@ -211,17 +278,21 @@ def test_train_stops_when_projection_exceeds_max_hours(data_dir, tmp_path, monke
 def test_training_threshold_list_is_short_and_separate_from_offline_grid():
     from roadseg.predict import DEFAULT_THRESHOLDS
     from roadseg.train import TRAIN_THRESHOLDS
+
     assert TRAIN_THRESHOLDS == (0.05, 0.10, 0.20, 0.30, 0.50)
     assert min(DEFAULT_THRESHOLDS) == 0.01  # the full grid stays for tune_offline.py
 
 
 def test_project_run_uses_median_train_and_last_validation():
     from roadseg.train import TEST_TILES, VECTORIZE_S_PER_TILE, project_run
+
     # Epoch 1 slow, epoch 2 validation inflated (noisy model): neither should drive the projection.
-    history = [{"epoch": 1, "train_seconds": 500.0, "val_seconds": 0.0},
-               {"epoch": 2, "train_seconds": 50.0, "val_seconds": 1000.0, "val_predict_seconds": 10.0},
-               {"epoch": 3, "train_seconds": 52.0, "val_seconds": 0.0},
-               {"epoch": 4, "train_seconds": 48.0, "val_seconds": 150.0, "val_predict_seconds": 10.0}]
+    history = [
+        {"epoch": 1, "train_seconds": 500.0, "val_seconds": 0.0},
+        {"epoch": 2, "train_seconds": 50.0, "val_seconds": 1000.0, "val_predict_seconds": 10.0},
+        {"epoch": 3, "train_seconds": 52.0, "val_seconds": 0.0},
+        {"epoch": 4, "train_seconds": 48.0, "val_seconds": 150.0, "val_predict_seconds": 10.0},
+    ]
     eval_epochs = list(range(2, 31, 2))
     pr = project_run(history, 30, eval_epochs, elapsed_s=1800.0, n_val=1000)
     assert pr["train_s"] == 51.0  # median of 500, 50, 52, 48
@@ -234,17 +305,21 @@ def test_project_run_uses_median_train_and_last_validation():
 
 def test_first_validation_waits_for_epoch_4_by_default():
     from roadseg.train import eval_epoch_list, main
+
     assert eval_epoch_list(30, 2, 4) == list(range(4, 31, 2))  # no epoch-2 validation
     assert eval_epoch_list(30, 2, 1) == list(range(2, 31, 2))  # old behaviour
     assert eval_epoch_list(3, 2, 4) == [3]  # short runs still validate their last epoch
     assert eval_epoch_list(30, 1, 4) == list(range(4, 31))
     import argparse
+
     captured = {}
     real_parse = argparse.ArgumentParser.parse_args
+
     def grab(self, argv=None, ns=None):
         a = real_parse(self, argv, ns)
         captured["a"] = a
         raise SystemExit(0)
+
     try:
         argparse.ArgumentParser.parse_args = grab
         with pytest.raises(SystemExit):

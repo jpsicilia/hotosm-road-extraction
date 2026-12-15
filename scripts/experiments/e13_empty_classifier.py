@@ -17,6 +17,7 @@ outer fold, the model, the probability cut-off and t_low are chosen on the 4 tra
 leave-one-fold-out predictions), then the model is fitted on those 4 folds and applied to the held-out fold.
 Per-tile scores come from scripts/diagnose_empty.py (APPROXIMATE APLS / TOPO).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -51,8 +52,10 @@ FEATURES = ["max", "mean", "p90", "p99"] + [f"len_{t}" for t in LENGTH_THRESHOLD
 
 
 def models():
-    return {"logreg": lambda: make_pipeline(StandardScaler(), LogisticRegression(C=1.0, max_iter=2000)),
-            "tree3": lambda: DecisionTreeClassifier(max_depth=3, min_samples_leaf=50, random_state=0)}
+    return {
+        "logreg": lambda: make_pipeline(StandardScaler(), LogisticRegression(C=1.0, max_iter=2000)),
+        "tree3": lambda: DecisionTreeClassifier(max_depth=3, min_samples_leaf=50, random_state=0),
+    }
 
 
 def design(feat: pd.DataFrame) -> np.ndarray:
@@ -116,8 +119,10 @@ def choose(tiles, X, y, folds, train_folds, mpps, gt_empty, thr, names):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--trio", default=os.path.join(ROOT, "outputs", "oof", "rcd_5f_tta.npz"))
-    ap.add_argument("--members", default="outputs/oof/resnet34_5f_tta.npz,outputs/oof/convnext_5f_tta.npz,"
-                                         "outputs/oof/dinov2_5f_tta.npz")
+    ap.add_argument(
+        "--members",
+        default="outputs/oof/resnet34_5f_tta.npz,outputs/oof/convnext_5f_tta.npz,outputs/oof/dinov2_5f_tta.npz",
+    )
     ap.add_argument("--fold-files", default="outputs/tta/rc/tta/resnet34_fold{k}_val_tta.npz")
     ap.add_argument("--train-csv", default=os.path.join(ROOT, "data", "zindi", "Train.csv"))
     ap.add_argument("--workers", type=int, default=12)
@@ -179,26 +184,35 @@ def main(argv=None):
         # Nested (honest): model, cut-off and t_low chosen inside each outer fold.
         rows = [None] * len(ids)
         for k in range(5):
-            s, name, c, tl = choose(tiles, X, y, folds, [f for f in range(5) if f != k], mpps, gt_empty, thr,
-                                    list(models()))
+            s, name, c, tl = choose(
+                tiles, X, y, folds, [f for f in range(5) if f != k], mpps, gt_empty, thr, list(models())
+            )
             te = np.flatnonzero(folds == k)
             for i, r in zip(te, decide(tiles, te, oof_p[name][te] >= c, thr, tl)):
                 rows[i] = r
             choices.append({"threshold": thr, "fold": k, "model": name, "cutoff": c, "t_low": tl, "train_v1": s})
         nested = v1(rows, all_idx, mpps, gt_empty)
-        res = {"threshold": thr, "v1_no_rule": base, "v1_simple_pmax04": simple, "v1_e13_nested": nested,
-               "gain_vs_simple": nested - simple,
-               "e13_pred_empty": int(sum(r["pred_empty"] for r in rows))}
+        res = {
+            "threshold": thr,
+            "v1_no_rule": base,
+            "v1_simple_pmax04": simple,
+            "v1_e13_nested": nested,
+            "gain_vs_simple": nested - simple,
+            "e13_pred_empty": int(sum(r["pred_empty"] for r in rows)),
+        }
         # Fixed variants, for information only (selection on the whole OOF: optimistic).
         for name, c, tl in itertools.product(models(), (0.3, 0.4, 0.5, 0.6), LOW_THRESHOLDS):
             rr = decide(tiles, all_idx, oof_p[name] >= c, thr, tl)
             res[f"{name}_c{c}_low{tl}"] = v1(rr, all_idx, mpps, gt_empty)
         results.append(res)
-        print(f"thr {thr}: no rule {base:.4f} | simple {simple:.4f} | E13 nested {nested:.4f} "
-              f"({nested - simple:+.4f})", flush=True)
+        print(
+            f"thr {thr}: no rule {base:.4f} | simple {simple:.4f} | E13 nested {nested:.4f} ({nested - simple:+.4f})",
+            flush=True,
+        )
     pd.DataFrame(results).to_csv(os.path.join(a.out_dir, "results.csv"), index=False)
     pd.DataFrame(choices).to_csv(os.path.join(a.out_dir, "choices.csv"), index=False)
     from sklearn.metrics import roc_auc_score
+
     auc = {name: float(roc_auc_score(y, p)) for name, p in oof_p.items()}
     auc["max_only"] = float(roc_auc_score(y, feat["max"]))
     with open(os.path.join(a.out_dir, "auc.json"), "w") as f:

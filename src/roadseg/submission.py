@@ -3,6 +3,7 @@
 One row per test tile; geometry is a WKT MULTILINESTRING in the 256x256 tile pixel frame, or
 `MULTILINESTRING EMPTY`.
 """
+
 from __future__ import annotations
 
 import csv
@@ -61,8 +62,12 @@ def check_submission(path: str, expected_ids=None, size: int = TILE_SIZE) -> lis
             errors.append(f"line {n}: empty geometry must be written as {EMPTY_WKT!r}")
             continue
         xmin, ymin, xmax, ymax = g.bounds
-        if xmin < -COORD_TOLERANCE or ymin < -COORD_TOLERANCE or xmax > size + COORD_TOLERANCE \
-                or ymax > size + COORD_TOLERANCE:
+        if (
+            xmin < -COORD_TOLERANCE
+            or ymin < -COORD_TOLERANCE
+            or xmax > size + COORD_TOLERANCE
+            or ymax > size + COORD_TOLERANCE
+        ):
             errors.append(f"line {n}: coordinates outside [0, {size}]: {g.bounds}")
         if any(p.length == 0 for p in shapely.get_parts(g)):
             errors.append(f"line {n}: zero-length LineString")

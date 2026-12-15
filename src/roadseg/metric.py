@@ -14,6 +14,7 @@ the leaderboard metric; use them to compare our own variants and to pick thresho
 `shift_terms` / `estimate_shift` are the systematic-offset estimator from E01
 (scripts/experiments/e01_round_trip.py), unchanged except for packaging.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -29,6 +30,7 @@ from .config import BUFFER_METRES, TEST_CITY_MIX
 @dataclass
 class LengthCounts:
     """Additive counts for micro-averaged buffered F1 (all lengths in pixels)."""
+
     pred_in: float = 0.0  # length of prediction inside the buffer around the truth
     pred_len: float = 0.0
     true_in: float = 0.0  # length of truth inside the buffer around the prediction
@@ -60,8 +62,7 @@ def tile_counts(pred, truth, mpp: float, buffer_m: float = BUFFER_METRES) -> Len
     radius = buffer_m / float(mpp)
     pred_empty = pred is None or pred.is_empty
     true_empty = truth is None or truth.is_empty
-    c = LengthCounts(pred_len=0.0 if pred_empty else pred.length,
-                     true_len=0.0 if true_empty else truth.length)
+    c = LengthCounts(pred_len=0.0 if pred_empty else pred.length, true_len=0.0 if true_empty else truth.length)
     if not pred_empty and not true_empty:
         c.pred_in = pred.intersection(truth.buffer(radius)).length
         c.true_in = truth.intersection(pred.buffer(radius)).length
@@ -126,6 +127,8 @@ def shift_terms(gt, pr, radius):
     A = n_ok.T @ n_ok
     b = n_ok.T @ e
     return A, b, int(ok.sum())
+
+
 # ----------------------------------------------------------------------------------
 
 

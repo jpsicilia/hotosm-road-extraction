@@ -8,6 +8,7 @@ vectorised lines (dx, dy in -0.5 .. +1.0 px, then clipped to the tile frame) are
 outer fold and applied to the held-out fold. Cities are independent (combined~ is a weighted sum of per-city scores),
 so each city is tuned on its own. Rule (fixed before running): adopted if nested V1 >= base + 0.003.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -53,8 +54,15 @@ def _tile(args):
                 g = shapely.MultiLineString(parts) if parts else shapely.MultiLineString()
             c = tile_counts(g, truth, mpp)
             a, t = apls_tile(g, truth, mpp), topo_tile(g, truth, mpp)
-            out[(thr, dx, dy)] = (c.pred_in, c.pred_len, c.true_in, c.true_len,
-                                  0.0 if a is None else a, 0.0 if t is None else t, g.is_empty)
+            out[(thr, dx, dy)] = (
+                c.pred_in,
+                c.pred_len,
+                c.true_in,
+                c.true_len,
+                0.0 if a is None else a,
+                0.0 if t is None else t,
+                g.is_empty,
+            )
     return out
 
 
@@ -117,12 +125,18 @@ def main(argv=None):
     base = sc.v1(*arr({c: BASE for c in set(cities)}, all_idx), all_idx)
     full_best = {c: max(CONFIGS, key=lambda cfg: city_v1(c, cfg, all_idx)) for c in sorted(set(cities))}
     optimistic = sc.v1(*arr(full_best, all_idx), all_idx)
-    report = {"base_v1": base, "nested_v1": nested, "gain": nested - base, "adopted": bool(nested - base >= 0.003),
-              "chosen_per_fold": {str(k): {c: list(v) for c, v in d.items()} for k, d in nested_cfg_per_fold.items()},
-              "best_on_full_oof_optimistic": {c: list(v) for c, v in full_best.items()},
-              "optimistic_v1": optimistic,
-              "per_city_base_vs_best": {c: [city_v1(c, BASE, all_idx), city_v1(c, full_best[c], all_idx)]
-                                        for c in sorted(set(cities))}}
+    report = {
+        "base_v1": base,
+        "nested_v1": nested,
+        "gain": nested - base,
+        "adopted": bool(nested - base >= 0.003),
+        "chosen_per_fold": {str(k): {c: list(v) for c, v in d.items()} for k, d in nested_cfg_per_fold.items()},
+        "best_on_full_oof_optimistic": {c: list(v) for c, v in full_best.items()},
+        "optimistic_v1": optimistic,
+        "per_city_base_vs_best": {
+            c: [city_v1(c, BASE, all_idx), city_v1(c, full_best[c], all_idx)] for c in sorted(set(cities))
+        },
+    }
     with open(os.path.join(a.out_dir, "report.json"), "w") as f:
         json.dump(report, f, indent=1)
     print(json.dumps(report, indent=1))

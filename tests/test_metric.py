@@ -67,8 +67,14 @@ def test_small_shift_is_tolerated_large_is_not(fn):
 def test_apls_punishes_a_gap_much_more_than_f1():
     """A 3 m gap at the junction barely changes F1 but breaks most shortest paths."""
     g = 1.5 / MPP
-    gapped = MultiLineString([LineString([(0, 128), (128 - g, 128)]), LineString([(128 + g, 128), (256, 128)]),
-                              LineString([(128, 0), (128, 128 - g)]), LineString([(128, 128 + g), (128, 256)])])
+    gapped = MultiLineString(
+        [
+            LineString([(0, 128), (128 - g, 128)]),
+            LineString([(128 + g, 128), (256, 128)]),
+            LineString([(128, 0), (128, 128 - g)]),
+            LineString([(128, 128 + g), (128, 256)]),
+        ]
+    )
     f1 = tile_counts(gapped, CROSS, MPP).f1
     apls = apls_tile(gapped, CROSS, MPP)
     assert f1 > 0.98 and apls < 0.7, (f1, apls)

@@ -13,6 +13,7 @@ nodata), provenance.csv (S3 key, size, ETag of every source file), overlays/<cit
 
 CLI: python -m roadseg.spacenet --out /kaggle/working/spacenet --aois AOI_5_Khartoum,AOI_4_Shanghai,AOI_2_Vegas
 """
+
 from __future__ import annotations
 
 import argparse
@@ -89,8 +90,15 @@ def clip_to_tile(lines, x0: float, y0: float, size: int = TILE_SIZE) -> str:
     return shapely.to_wkt(geom, rounding_precision=2, trim=False)
 
 
-def prepare_image(img: np.ndarray, lat: float, deg_px: tuple[float, float], wkts: list[str], stem: str,
-                  target_mpp: float = TARGET_MPP, max_nodata: float = MAX_NODATA):
+def prepare_image(
+    img: np.ndarray,
+    lat: float,
+    deg_px: tuple[float, float],
+    wkts: list[str],
+    stem: str,
+    target_mpp: float = TARGET_MPP,
+    max_nodata: float = MAX_NODATA,
+):
     """One source image -> list of (tile_id, uint8 tile, wkt, x0, y0, nodata fraction) at target_mpp."""
     h, w = img.shape[:2]
     valid = (img != 0).any(axis=2)
@@ -106,15 +114,24 @@ def prepare_image(img: np.ndarray, lat: float, deg_px: tuple[float, float], wkts
     tiles = []
     for y0 in tile_origins(nh):
         for x0 in tile_origins(nw):
-            nodata = 1.0 - float(valid_r[y0:y0 + TILE_SIZE, x0:x0 + TILE_SIZE].mean())
+            nodata = 1.0 - float(valid_r[y0 : y0 + TILE_SIZE, x0 : x0 + TILE_SIZE].mean())
             if nodata > max_nodata:
                 continue
-            tiles.append((f"SN3_{stem}_x{x0}_y{y0}", rgb[y0:y0 + TILE_SIZE, x0:x0 + TILE_SIZE].copy(),
-                          clip_to_tile(lines, x0, y0), x0, y0, nodata))
+            tiles.append(
+                (
+                    f"SN3_{stem}_x{x0}_y{y0}",
+                    rgb[y0 : y0 + TILE_SIZE, x0 : x0 + TILE_SIZE].copy(),
+                    clip_to_tile(lines, x0, y0),
+                    x0,
+                    y0,
+                    nodata,
+                )
+            )
     return tiles, (nw, nh)
 
 
 # ---------------------------------------------------------------- S3 access (anonymous HTTPS)
+
 
 def _get(url: str, tries: int = 5) -> bytes:
     for t in range(tries):
@@ -124,7 +141,7 @@ def _get(url: str, tries: int = 5) -> bytes:
         except Exception:  # network hiccups: retry with backoff
             if t == tries - 1:
                 raise
-            time.sleep(2 ** t)
+            time.sleep(2**t)
 
 
 def list_keys(prefix: str) -> list[dict]:
@@ -136,9 +153,13 @@ def list_keys(prefix: str) -> list[dict]:
             url += f"&continuation-token={urllib.parse.quote(token)}"
         x = _get(url).decode()
         for block in re.findall(r"<Contents>(.*?)</Contents>", x, re.S):
-            out.append({"key": re.search(r"<Key>(.*?)</Key>", block).group(1),
-                        "size": int(re.search(r"<Size>(\d+)</Size>", block).group(1)),
-                        "etag": re.search(r"<ETag>(.*?)</ETag>", block).group(1).replace("&quot;", "").strip('"')})
+            out.append(
+                {
+                    "key": re.search(r"<Key>(.*?)</Key>", block).group(1),
+                    "size": int(re.search(r"<Size>(\d+)</Size>", block).group(1)),
+                    "etag": re.search(r"<ETag>(.*?)</ETag>", block).group(1).replace("&quot;", "").strip('"'),
+                }
+            )
         m = re.search(r"<NextContinuationToken>(.*?)</NextContinuationToken>", x)
         if not m:
             return out
@@ -148,6 +169,7 @@ def list_keys(prefix: str) -> list[dict]:
 def read_geotiff(data: bytes) -> tuple[np.ndarray, float, tuple[float, float]]:
     """(uint16 image, latitude of the image centre, (deg per px x, deg per px y)) from GeoTIFF bytes."""
     import tifffile
+
     with tifffile.TiffFile(io.BytesIO(data)) as t:
         page = t.pages[0]
         img = page.asarray()
@@ -163,14 +185,24 @@ def _process(job):
     rows = []
     for tid, rgb, wkt, x0, y0, nodata in tiles:
         Image.fromarray(rgb).save(os.path.join(out_dir, "images", f"{tid}.png"))
-        rows.append({"ID": tid, "geometry": wkt, "metres_per_pixel": TARGET_MPP, "source_key": key,
-                     "x0": x0, "y0": y0, "nodata": round(nodata, 4)})
+        rows.append(
+            {
+                "ID": tid,
+                "geometry": wkt,
+                "metres_per_pixel": TARGET_MPP,
+                "source_key": key,
+                "x0": x0,
+                "y0": y0,
+                "nodata": round(nodata, 4),
+            }
+        )
     return key, rows, size, lat
 
 
 def save_overlay(out_dir: str, tile_id: str, wkt: str, path: str) -> None:
     """Image with the 5 px training band in semi-transparent red, enlarged x2."""
     from .geometry import band_mask, parse_wkt
+
     img = np.asarray(Image.open(os.path.join(out_dir, "images", f"{tile_id}.png")).convert("RGB")).astype(np.float32)
     band = band_mask(parse_wkt(wkt)) > 0
     over = img.copy()
@@ -196,7 +228,7 @@ def main(argv=None):
         by_image = labels.groupby("ImageId")["WKT_Pix"].apply(list).to_dict()
         rgb = [k for k in keys if "/PS-RGB/" in k["key"] and k["key"].endswith(".tif")]
         if a.limit_images:
-            rgb = sorted(rgb, key=lambda k: int(re.search(r"img(\d+)", k["key"]).group(1)))[:a.limit_images]
+            rgb = sorted(rgb, key=lambda k: int(re.search(r"img(\d+)", k["key"]).group(1)))[: a.limit_images]
         provenance += [k for k in keys if k["key"] == label_key] + rgb
         n_no_label = 0
         for k in rgb:
@@ -206,8 +238,11 @@ def main(argv=None):
                 n_no_label += 1
                 continue
             jobs.append((k["key"], f"{CITY[aoi]}_img{num}", by_image[image_id], a.out))
-        print(f"{aoi}: {len(rgb)} PS-RGB images ({sum(k['size'] for k in rgb) / 2**30:.2f} GiB), "
-              f"{n_no_label} without labels skipped", flush=True)
+        print(
+            f"{aoi}: {len(rgb)} PS-RGB images ({sum(k['size'] for k in rgb) / 2**30:.2f} GiB), "
+            f"{n_no_label} without labels skipped",
+            flush=True,
+        )
     pd.DataFrame(provenance).to_csv(os.path.join(a.out, "provenance.csv"), index=False)
     rows, t0 = [], time.time()
     with ProcessPoolExecutor(a.workers) as ex:

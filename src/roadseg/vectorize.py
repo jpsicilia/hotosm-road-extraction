@@ -4,6 +4,7 @@
 scripts/experiments/e01_round_trip.py. `vectorize` follows the starter's predict_geometry (cell 11) at 256 px,
 without the 128 px round trip (D5).
 """
+
 from __future__ import annotations
 
 from collections import Counter
@@ -24,22 +25,32 @@ REFINE_MAX_OFFSET = 4.0  # px searched on each side of the skeleton point
 REFINE_STEP = 0.25  # px between samples along the normal
 
 
-# ---------- copied verbatim from the starter notebook (cell 10) ----------
+# ---------- copied verbatim from the starter notebook (cell 10); only the layout was changed, by ruff format ----------
 def thin_mask(binary):
     """Thin a padded binary mask with the Zhang–Suen algorithm."""
     mask = (binary > 0).astype(np.uint8)
     center = mask[1:-1, 1:-1]
-    neighbors = (mask[:-2, 1:-1], mask[:-2, 2:], mask[1:-1, 2:], mask[2:, 2:],
-                 mask[2:, 1:-1], mask[2:, :-2], mask[1:-1, :-2], mask[:-2, :-2])
+    neighbors = (
+        mask[:-2, 1:-1],
+        mask[:-2, 2:],
+        mask[1:-1, 2:],
+        mask[2:, 2:],
+        mask[2:, 1:-1],
+        mask[2:, :-2],
+        mask[1:-1, :-2],
+        mask[:-2, :-2],
+    )
     north, _, east, _, south, _, west, _ = neighbors
     while True:
         changed = False
         for a, b, c, d in ((north, east, south, west), (east, north, west, south)):
             count = sum(neighbors)
-            transitions = sum((n == 0).astype(np.uint8) & following
-                              for n, following in zip(neighbors, neighbors[1:] + neighbors[:1]))
-            delete = ((center != 0) & (count >= 2) & (count <= 6) & (transitions == 1)
-                      & (a * b * c == 0) & (b * c * d == 0))
+            transitions = sum(
+                (n == 0).astype(np.uint8) & following for n, following in zip(neighbors, neighbors[1:] + neighbors[:1])
+            )
+            delete = (
+                (center != 0) & (count >= 2) & (count <= 6) & (transitions == 1) & (a * b * c == 0) & (b * c * d == 0)
+            )
             changed |= bool(delete.any())
             center[delete] = 0
         if not changed:
@@ -74,6 +85,8 @@ def paths(skeleton):
                 used.add(edge)
                 result.append(following)
             yield result
+
+
 # --------------------------------------------------------------------------
 
 
@@ -93,12 +106,18 @@ def _bilinear(field: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
     x1 = np.minimum(x0 + 1, w + 1)
     y1 = np.minimum(y0 + 1, h + 1)
     ax, ay = fx - x0, fy - y0
-    return ((1 - ay) * ((1 - ax) * padded[y0, x0] + ax * padded[y0, x1])
-            + ay * ((1 - ax) * padded[y1, x0] + ax * padded[y1, x1]))
+    return (1 - ay) * ((1 - ax) * padded[y0, x0] + ax * padded[y0, x1]) + ay * (
+        (1 - ax) * padded[y1, x0] + ax * padded[y1, x1]
+    )
 
 
-def refine_trace(points: np.ndarray, field: np.ndarray, half_window: int = REFINE_DIRECTION_WINDOW,
-                 max_offset: float = REFINE_MAX_OFFSET, step: float = REFINE_STEP) -> np.ndarray:
+def refine_trace(
+    points: np.ndarray,
+    field: np.ndarray,
+    half_window: int = REFINE_DIRECTION_WINDOW,
+    max_offset: float = REFINE_MAX_OFFSET,
+    step: float = REFINE_STEP,
+) -> np.ndarray:
     """Move each skeleton point to the centroid of `field` along the local normal.
 
     Zhang–Suen thinning is not symmetric (it peels one side first), which leaves the skeleton
@@ -128,16 +147,19 @@ def refine_trace(points: np.ndarray, field: np.ndarray, half_window: int = REFIN
     run = np.concatenate([left, right], axis=1).astype(bool)
     weights = np.where(run, prof, 0.0)
     total = weights.sum(axis=1)
-    shift = np.divide((weights * offsets[None, :]).sum(axis=1), total,
-                      out=np.zeros(n), where=total > 0)
+    shift = np.divide((weights * offsets[None, :]).sum(axis=1), total, out=np.zeros(n), where=total > 0)
     ok = (norm[:, 0] > 0) & pos[:, centre]
     shift = np.where(ok, shift, 0.0)
     return points + shift[:, None] * normal
 
 
-def trace_lines(binary: np.ndarray, min_component_pixels: int = MIN_COMPONENT_PIXELS,
-                simplify_tolerance: float = SIMPLIFY_TOLERANCE, refine: bool = True,
-                field: np.ndarray | None = None) -> list[LineString]:
+def trace_lines(
+    binary: np.ndarray,
+    min_component_pixels: int = MIN_COMPONENT_PIXELS,
+    simplify_tolerance: float = SIMPLIFY_TOLERANCE,
+    refine: bool = True,
+    field: np.ndarray | None = None,
+) -> list[LineString]:
     """Binary mask (H, W) -> list of simplified LineStrings, before any post-processing.
 
     Lines meet only at shared end points (skeleton junctions), which post-processing relies on.
@@ -175,10 +197,17 @@ def trace_lines(binary: np.ndarray, min_component_pixels: int = MIN_COMPONENT_PI
     return lines
 
 
-def vectorize(binary: np.ndarray, min_component_pixels: int = MIN_COMPONENT_PIXELS,
-              simplify_tolerance: float = SIMPLIFY_TOLERANCE, max_vertices: int = MAX_VERTICES,
-              refine: bool = True, field: np.ndarray | None = None, mpp: float | None = None,
-              close_gaps_m: float = 0.0, prune_spurs_m: float = 0.0):
+def vectorize(
+    binary: np.ndarray,
+    min_component_pixels: int = MIN_COMPONENT_PIXELS,
+    simplify_tolerance: float = SIMPLIFY_TOLERANCE,
+    max_vertices: int = MAX_VERTICES,
+    refine: bool = True,
+    field: np.ndarray | None = None,
+    mpp: float | None = None,
+    close_gaps_m: float = 0.0,
+    prune_spurs_m: float = 0.0,
+):
     """Binary mask (H, W) -> MultiLineString in pixel coordinates (pixel centre = index + 0.5).
 
     refine: sub-pixel centring of the skeleton (see `refine_trace`); required for |shift| < 0.05 px.
@@ -240,9 +269,13 @@ def bridge_min_prob(field: np.ndarray, a: np.ndarray, b: np.ndarray, step_px: fl
     return float(_bilinear(np.asarray(field, dtype=np.float64), pts[:, 0], pts[:, 1]).min())
 
 
-def close_gaps(lines: list[LineString], max_gap_px: float,
-               max_angle_deg: float = GAP_MAX_ANGLE_DEG, field: np.ndarray | None = None,
-               min_bridge_prob: float = 0.0) -> list[LineString]:
+def close_gaps(
+    lines: list[LineString],
+    max_gap_px: float,
+    max_angle_deg: float = GAP_MAX_ANGLE_DEG,
+    field: np.ndarray | None = None,
+    min_bridge_prob: float = 0.0,
+) -> list[LineString]:
     """Bridge pairs of loose ends (degree 1) closer than `max_gap_px` that point at each other.
 
     Both ends must point within `max_angle_deg` of the segment joining them, and the two ends must
@@ -318,8 +351,9 @@ def prune_spurs(lines: list[LineString], max_len_px: float) -> list[LineString]:
     return [line for k, line in enumerate(lines) if k not in dropped]
 
 
-def postprocess_lines(lines: list[LineString], mpp: float | None = None, close_gaps_m: float = 0.0,
-                      prune_spurs_m: float = 0.0) -> list[LineString]:
+def postprocess_lines(
+    lines: list[LineString], mpp: float | None = None, close_gaps_m: float = 0.0, prune_spurs_m: float = 0.0
+) -> list[LineString]:
     """Prune short spurs, then close gaps. Distances in metres, converted with the tile's mpp."""
     if close_gaps_m <= 0 and prune_spurs_m <= 0:
         return lines

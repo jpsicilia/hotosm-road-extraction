@@ -1,4 +1,5 @@
 """E14 (soft centre-line head), E15 (uniform city sampling), E16 (DINOv3 + ResNet-34 branch): CPU checks."""
+
 import numpy as np
 import torch
 from shapely.geometry import LineString, MultiLineString

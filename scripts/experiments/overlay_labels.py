@@ -10,6 +10,7 @@ Needs: pip install pillow shapely
 Writes one PNG sheet per city (12 random tiles with roads, fixed seed).
 Magenta = OSM centreline. Translucent yellow = the ±1 m band (the F1 tolerance).
 """
+
 import argparse
 import csv
 import io
@@ -20,9 +21,14 @@ import zipfile
 from PIL import Image, ImageDraw
 from shapely import from_wkt, get_parts
 
-CITY = {"0.2953": "Freetown", "0.2954": "Freetown", "0.2985": "Nairobi",
-        "0.2477": "Stellenbosch", "0.2478": "Stellenbosch"}
-SCALE = 2      # each tile is shown at 512 px
+CITY = {
+    "0.2953": "Freetown",
+    "0.2954": "Freetown",
+    "0.2985": "Nairobi",
+    "0.2477": "Stellenbosch",
+    "0.2478": "Stellenbosch",
+}
+SCALE = 2  # each tile is shown at 512 px
 COLS = 4
 HEADER = 22
 

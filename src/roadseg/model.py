@@ -13,6 +13,7 @@
   apache-2.0, no gating; neither states a weights-specific licence. Never ConvNeXt-V2 (CC-BY-NC
   weights) or `dinov3_*` tags.
 """
+
 from __future__ import annotations
 
 import segmentation_models_pytorch as smp
@@ -29,6 +30,7 @@ def load_torchvision_resnet34(encoder: torch.nn.Module, weights_path: str | None
         state = torch.load(weights_path, map_location="cpu", weights_only=True)
     else:
         from torchvision.models import ResNet34_Weights, resnet34
+
         state = resnet34(weights=ResNet34_Weights.IMAGENET1K_V1).state_dict()
     state = {k: v for k, v in state.items() if not k.startswith("fc.")}
     encoder.load_state_dict(state, strict=True)
@@ -41,9 +43,15 @@ def load_timm_features(features: torch.nn.Module, tag: str, weights_path: str | 
     (smp's encoder_weights="imagenet" would pick timm's default tag). Keys must match exactly.
     """
     import timm
+
     overlay = {"file": weights_path} if weights_path else None
-    ref = timm.create_model(tag, pretrained=True, features_only=True,
-                            out_indices=features.feature_info.out_indices, pretrained_cfg_overlay=overlay)
+    ref = timm.create_model(
+        tag,
+        pretrained=True,
+        features_only=True,
+        out_indices=features.feature_info.out_indices,
+        pretrained_cfg_overlay=overlay,
+    )
     features.load_state_dict(ref.state_dict(), strict=True)
 
 
@@ -66,8 +74,13 @@ IMAGENET_STD = (0.229, 0.224, 0.225)
 
 def _conv_block(cin: int, cout: int) -> torch.nn.Sequential:
     return torch.nn.Sequential(
-        torch.nn.Conv2d(cin, cout, 3, padding=1, bias=False), torch.nn.BatchNorm2d(cout), torch.nn.ReLU(inplace=True),
-        torch.nn.Conv2d(cout, cout, 3, padding=1, bias=False), torch.nn.BatchNorm2d(cout), torch.nn.ReLU(inplace=True))
+        torch.nn.Conv2d(cin, cout, 3, padding=1, bias=False),
+        torch.nn.BatchNorm2d(cout),
+        torch.nn.ReLU(inplace=True),
+        torch.nn.Conv2d(cout, cout, 3, padding=1, bias=False),
+        torch.nn.BatchNorm2d(cout),
+        torch.nn.ReLU(inplace=True),
+    )
 
 
 class DinoV2Seg(torch.nn.Module):
@@ -77,9 +90,17 @@ class DinoV2Seg(torch.nn.Module):
     full-resolution image supplies the fine detail through U-Net style skips.
     """
 
-    def __init__(self, pretrained: bool = True, weights_path: str | None = None, input_size: int = DINOV2_INPUT,
-                 timm_name: str = DINOV2_TIMM_NAME, layers: tuple = DINOV2_LAYERS, patch: int = 14,
-                 vit_stats: tuple | None = None, cnn_branch: str | None = None):
+    def __init__(
+        self,
+        pretrained: bool = True,
+        weights_path: str | None = None,
+        input_size: int = DINOV2_INPUT,
+        timm_name: str = DINOV2_TIMM_NAME,
+        layers: tuple = DINOV2_LAYERS,
+        patch: int = 14,
+        vit_stats: tuple | None = None,
+        cnn_branch: str | None = None,
+    ):
         """timm_name / layers / patch: other ViTs (roadseg.bench timing; E12 DINOv3). vit_stats = (mean, std) the
         ViT was pretrained with: the ImageNet-normalised tile is re-normalised to them for the ViT branch only
         (the conv stem keeps ImageNet normalisation). Buffers are not persistent: checkpoints keep their keys.
@@ -87,6 +108,7 @@ class DinoV2Seg(torch.nn.Module):
         then maxpool + layer1, 64 channels each, BSD-3, no acceptance step) instead of two shallow random conv blocks."""
         super().__init__()
         import timm
+
         if input_size % patch:
             raise ValueError(f"ViT input size must be a multiple of the {patch} px patch, got {input_size}")
         self.input_size = input_size
@@ -101,15 +123,20 @@ class DinoV2Seg(torch.nn.Module):
         else:
             self.vit_scale = self.vit_shift = None
         overlay = {"file": weights_path} if weights_path else None
-        self.encoder = timm.create_model(timm_name, pretrained=pretrained, img_size=input_size,
-                                         num_classes=0, pretrained_cfg_overlay=overlay)
+        self.encoder = timm.create_model(
+            timm_name, pretrained=pretrained, img_size=input_size, num_classes=0, pretrained_cfg_overlay=overlay
+        )
         dim = self.encoder.embed_dim
-        self.fuse = torch.nn.Sequential(torch.nn.Conv2d(dim * len(self.layers), 256, 1, bias=False),
-                                        torch.nn.BatchNorm2d(256), torch.nn.ReLU(inplace=True))
+        self.fuse = torch.nn.Sequential(
+            torch.nn.Conv2d(dim * len(self.layers), 256, 1, bias=False),
+            torch.nn.BatchNorm2d(256),
+            torch.nn.ReLU(inplace=True),
+        )
         self.stem1 = _conv_block(3, 32)  # 1/1
         self.cnn_branch = cnn_branch
         if cnn_branch == "resnet34":
             from torchvision.models import ResNet34_Weights, resnet34
+
             r = resnet34(weights=ResNet34_Weights.IMAGENET1K_V1 if pretrained else None)
             self.stem2 = torch.nn.Sequential(r.conv1, r.bn1, r.relu)  # 1/2, 64 ch, from the image
             self.stem4 = torch.nn.Sequential(r.maxpool, r.layer1)  # 1/4, 64 ch
@@ -129,6 +156,7 @@ class DinoV2Seg(torch.nn.Module):
     def features(self, x: torch.Tensor) -> torch.Tensor:
         """Decoder output at full resolution (B, 32, H, W), before the 1 x 1 head."""
         import torch.nn.functional as F
+
         h, w = x.shape[-2:]
         s1 = self.stem1(x)
         s2 = self.stem2(x if self.cnn_branch else s1)
@@ -136,8 +164,7 @@ class DinoV2Seg(torch.nn.Module):
         xv = x if self.vit_scale is None else x * self.vit_scale + self.vit_shift
         if xv.shape[-2:] != (self.input_size, self.input_size):
             xv = F.interpolate(xv, size=(self.input_size, self.input_size), mode="bilinear", align_corners=False)
-        feats = self.encoder.forward_intermediates(xv, indices=self.layers, output_fmt="NCHW",
-                                                   intermediates_only=True)
+        feats = self.encoder.forward_intermediates(xv, indices=self.layers, output_fmt="NCHW", intermediates_only=True)
         f = self.fuse(torch.cat(feats, dim=1))  # (B, 256, n, n), n = input_size / patch (32 at 448 for 14 px)
         f = F.interpolate(f, size=s4.shape[-2:], mode="bilinear", align_corners=False)
         f = self.dec4(torch.cat([f, s4], 1))
@@ -224,15 +251,22 @@ class UpscaledInput(torch.nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         import torch.nn.functional as F
+
         h, w = x.shape[-2:]
         big = F.interpolate(x, size=(h * self.scale, w * self.scale), mode="bilinear", align_corners=False)
         return F.interpolate(self.net(big), size=(h, w), mode="bilinear", align_corners=False)
 
 
-def build_model(pretrained: bool = True, weights_path: str | None = None,
-                encoder: str = "resnet34", vit_input: int = DINOV2_INPUT,
-                orientation_classes: int = 0, input_scale: int = 1, line_head: bool = False,
-                line_mix: float = 0.5) -> torch.nn.Module:
+def build_model(
+    pretrained: bool = True,
+    weights_path: str | None = None,
+    encoder: str = "resnet34",
+    vit_input: int = DINOV2_INPUT,
+    orientation_classes: int = 0,
+    input_scale: int = 1,
+    line_head: bool = False,
+    line_mix: float = 0.5,
+) -> torch.nn.Module:
     """Single-channel logits (B, 1, H, W) for the road band. `model.encoder` is the pretrained part.
 
     orientation_classes > 0 (E09, U-Net encoders only): wrap in OrientationUnet (second decoder head).
@@ -264,13 +298,26 @@ def _build_base(pretrained, weights_path, encoder, vit_input) -> torch.nn.Module
     if encoder == "dinov2_vits14":
         return DinoV2Seg(pretrained=pretrained, weights_path=weights_path, input_size=vit_input)
     if encoder == "dinov3_vitl16_sat":
-        return DinoV2Seg(pretrained=pretrained, weights_path=weights_path, input_size=vit_input,
-                         timm_name=DINOV3_SAT_TAG, layers=DINOV3_LAYERS, patch=16,
-                         vit_stats=(DINOV3_SAT_MEAN, DINOV3_SAT_STD))
+        return DinoV2Seg(
+            pretrained=pretrained,
+            weights_path=weights_path,
+            input_size=vit_input,
+            timm_name=DINOV3_SAT_TAG,
+            layers=DINOV3_LAYERS,
+            patch=16,
+            vit_stats=(DINOV3_SAT_MEAN, DINOV3_SAT_STD),
+        )
     if encoder == "dinov3_vitl16_sat_r34":  # E16: E12 with an ImageNet ResNet-34 full-resolution branch
-        return DinoV2Seg(pretrained=pretrained, weights_path=weights_path, input_size=vit_input,
-                         timm_name=DINOV3_SAT_TAG, layers=DINOV3_LAYERS, patch=16,
-                         vit_stats=(DINOV3_SAT_MEAN, DINOV3_SAT_STD), cnn_branch="resnet34")
+        return DinoV2Seg(
+            pretrained=pretrained,
+            weights_path=weights_path,
+            input_size=vit_input,
+            timm_name=DINOV3_SAT_TAG,
+            layers=DINOV3_LAYERS,
+            patch=16,
+            vit_stats=(DINOV3_SAT_MEAN, DINOV3_SAT_STD),
+            cnn_branch="resnet34",
+        )
     if encoder == "convnext_small":
         model = smp.Unet(encoder_name="tu-convnext_small", encoder_weights=None, in_channels=3, classes=1)
         if pretrained:

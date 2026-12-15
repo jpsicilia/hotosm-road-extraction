@@ -14,6 +14,7 @@ Computes:
     1 m buffer coverage
   - all of the above per mpp group
 """
+
 import argparse
 import collections
 import csv
@@ -27,10 +28,10 @@ import shapely
 from shapely import wkt
 from shapely.ops import unary_union
 
-C_EARTH = 2 * math.pi * 6378137.0   # equatorial circumference used by Web Mercator (m)
+C_EARTH = 2 * math.pi * 6378137.0  # equatorial circumference used by Web Mercator (m)
 TILE = 256
-BORDER_TOL = 0.5                    # px: a dead end counts as "on the border" if within 0.5 px of the frame
-SHORT_PX = (12, 24)                 # short-fragment thresholds (px at 256 resolution)
+BORDER_TOL = 0.5  # px: a dead end counts as "on the border" if within 0.5 px of the frame
+SHORT_PX = (12, 24)  # short-fragment thresholds (px at 256 resolution)
 NUM_RE = re.compile(r"-?\d+(?:\.(\d+))?(?:[eE][-+]?\d+)?")
 TILE_BOX = shapely.box(0, 0, TILE, TILE)
 
@@ -53,9 +54,17 @@ def quant(vals, p):
 def summary(vals):
     if not vals:
         return {"n": 0}
-    return {"n": len(vals), "min": min(vals), "p25": quant(vals, .25), "med": quant(vals, .5),
-            "mean": sum(vals) / len(vals), "p75": quant(vals, .75), "p95": quant(vals, .95),
-            "p99": quant(vals, .99), "max": max(vals)}
+    return {
+        "n": len(vals),
+        "min": min(vals),
+        "p25": quant(vals, 0.25),
+        "med": quant(vals, 0.5),
+        "mean": sum(vals) / len(vals),
+        "p75": quant(vals, 0.75),
+        "p95": quant(vals, 0.95),
+        "p99": quant(vals, 0.99),
+        "max": max(vals),
+    }
 
 
 def fmt(d, nd=1):
@@ -67,7 +76,7 @@ def fmt(d, nd=1):
 
 def implied_abs_lat(mpp, half_ulp, zoom=19):
     """|lat| implied by mpp if mpp = C*cos(lat)/(256*2^zoom). Returns (centre, min, max)."""
-    eq = C_EARTH / (TILE * 2 ** zoom)
+    eq = C_EARTH / (TILE * 2**zoom)
 
     def lat(m):
         r = m / eq
@@ -118,17 +127,19 @@ def tile_topology(g):
     for a, length in info:
         comp_len[find(a)] += length
     dead = [p for p, d in deg.items() if d == 1]
-    return {"junctions": sum(1 for d in deg.values() if d >= 3),
-            "dead_inner": sum(1 for p in dead if not on_border(p, BORDER_TOL)),
-            "dead_border": sum(1 for p in dead if on_border(p, BORDER_TOL)),
-            "components": len(comp_len),
-            "comp_lengths": list(comp_len.values())}
+    return {
+        "junctions": sum(1 for d in deg.values() if d >= 3),
+        "dead_inner": sum(1 for p in dead if not on_border(p, BORDER_TOL)),
+        "dead_border": sum(1 for p in dead if on_border(p, BORDER_TOL)),
+        "components": len(comp_len),
+        "comp_lengths": list(comp_len.values()),
+    }
 
 
 def id_profile(ids):
     pref_re = re.compile(r"^[A-Za-z]*_?")
     prefixes = collections.Counter(pref_re.match(i).group(0) for i in ids)
-    rests = [i[len(pref_re.match(i).group(0)):] for i in ids]
+    rests = [i[len(pref_re.match(i).group(0)) :] for i in ids]
 
     def kind(r):
         if r.isdigit():
@@ -141,9 +152,13 @@ def id_profile(ids):
             return "alnum"
         return "other"
 
-    return {"examples": ids[:5], "lengths": dict(collections.Counter(len(i) for i in ids)),
-            "prefixes": dict(prefixes), "rest_kind": dict(collections.Counter(kind(r) for r in rests)),
-            "duplicates": len(ids) - len(set(ids))}
+    return {
+        "examples": ids[:5],
+        "lengths": dict(collections.Counter(len(i) for i in ids)),
+        "prefixes": dict(prefixes),
+        "rest_kind": dict(collections.Counter(kind(r) for r in rests)),
+        "duplicates": len(ids) - len(set(ids)),
+    }
 
 
 def main():
@@ -186,22 +201,26 @@ def main():
     tr_mpp = collections.Counter((r.get("metres_per_pixel") or "").strip() for r in tr)
     te_mpp = collections.Counter((r.get("metres_per_pixel") or "").strip() for r in te)
     keys = sorted(set(tr_mpp) | set(te_mpp), key=lambda s: (s == "", float(s) if s else 0.0))
-    print(f"{'mpp':>8} {'train':>6} {'%tr':>6} {'test':>6} {'%te':>6} {'te/(tr+te)':>10}   |lat| if zoom 19 [range from rounding]")
+    print(
+        f"{'mpp':>8} {'train':>6} {'%tr':>6} {'test':>6} {'%te':>6} {'te/(tr+te)':>10}   |lat| if zoom 19 [range from rounding]"
+    )
     mpp_rows = []
     for k in keys:
         nt, ne = tr_mpp.get(k, 0), te_mpp.get(k, 0)
         if k:
             dec = len(k.split(".")[1]) if "." in k else 0
-            c, lo, hi = implied_abs_lat(float(k), 0.5 * 10 ** -dec)
+            c, lo, hi = implied_abs_lat(float(k), 0.5 * 10**-dec)
             lat_s = f"{c:7.3f}°  [{lo:7.3f}° – {hi:7.3f}°]"
         else:
             c = lo = hi = None
             lat_s = "—"
         share = ne / (nt + ne) if nt + ne else 0.0
-        print(f"{k or '(empty)':>8} {nt:6d} {100 * nt / len(tr):6.2f} {ne:6d} {100 * ne / len(te):6.2f} {share:10.3f}   {lat_s}")
+        print(
+            f"{k or '(empty)':>8} {nt:6d} {100 * nt / len(tr):6.2f} {ne:6d} {100 * ne / len(te):6.2f} {share:10.3f}   {lat_s}"
+        )
         mpp_rows.append({"mpp": k, "train": nt, "test": ne, "lat_c": c, "lat_lo": lo, "lat_hi": hi})
     report["mpp"] = mpp_rows
-    eq19 = C_EARTH / (TILE * 2 ** 19)
+    eq19 = C_EARTH / (TILE * 2**19)
     print(f"(reference: m/px at the equator at zoom 19 with 256 px tiles = {eq19:.7f})")
 
     # ---------------- train geometries ----------------
@@ -218,7 +237,7 @@ def main():
     gmax = np.array([-np.inf, -np.inf])
     wkt_seen = collections.Counter()
     per_tile = []
-    comp_all = collections.defaultdict(list)   # group -> component lengths
+    comp_all = collections.defaultdict(list)  # group -> component lengths
 
     for r in tr:
         gid = r["ID"]
@@ -233,8 +252,18 @@ def main():
             continue
         gtypes[g.geom_type + (" EMPTY" if g.is_empty else "")] += 1
         if g.is_empty:
-            rec.update(empty=1, parts=0, vertices=0, length_px=0.0, length_m=0.0, buf1m_cov=0.0,
-                       junctions=0, dead_inner=0, dead_border=0, components=0)
+            rec.update(
+                empty=1,
+                parts=0,
+                vertices=0,
+                length_px=0.0,
+                length_m=0.0,
+                buf1m_cov=0.0,
+                junctions=0,
+                dead_inner=0,
+                dead_border=0,
+                components=0,
+            )
             per_tile.append(rec)
             continue
         wkt_seen[raw] += 1
@@ -267,7 +296,7 @@ def main():
                     dup_consec += 1
                 seg_len.append(d)
             edge_flags = []
-            for (x, y) in (cs[0], cs[-1]):
+            for x, y in (cs[0], cs[-1]):
                 ep_total += 1
                 e = x in (0.0, float(TILE)) or y in (0.0, float(TILE))
                 ep_on_edge += e
@@ -282,35 +311,65 @@ def main():
         topo = tile_topology(g)
         cov = g.buffer(1.0 / mpp).intersection(TILE_BOX).area / (TILE * TILE)
         comp_all[mpp_s].extend(topo["comp_lengths"])
-        rec.update(empty=0, parts=len(parts), vertices=nv, length_px=g.length, length_m=g.length * mpp,
-                   buf1m_cov=cov, junctions=topo["junctions"], dead_inner=topo["dead_inner"],
-                   dead_border=topo["dead_border"], components=topo["components"])
+        rec.update(
+            empty=0,
+            parts=len(parts),
+            vertices=nv,
+            length_px=g.length,
+            length_m=g.length * mpp,
+            buf1m_cov=cov,
+            junctions=topo["junctions"],
+            dead_inner=topo["dead_inner"],
+            dead_border=topo["dead_border"],
+            components=topo["components"],
+        )
         per_tile.append(rec)
 
     n_ne = sum(1 for t in per_tile if not t["empty"])
     print(f"Types: {dict(gtypes)}")
     print(f"WKT parse errors: {len(parse_err)} {parse_err[:3]}")
-    print(f"Empty tiles: {len(per_tile) - n_ne} of {len(per_tile)} ({100 * (len(per_tile) - n_ne) / len(per_tile):.2f} %)")
+    print(
+        f"Empty tiles: {len(per_tile) - n_ne} of {len(per_tile)} ({100 * (len(per_tile) - n_ne) / len(per_tile):.2f} %)"
+    )
     print(f"Global coordinate bounds: x[{gmin[0]:.4f}, {gmax[0]:.4f}] y[{gmin[1]:.4f}, {gmax[1]:.4f}]")
     print(f"Tiles with a coordinate outside [0, 256]: {n_oob}")
     tot_dec = sum(decimals.values())
-    print("Decimals per coordinate: " + ", ".join(f"{k}: {100 * v / tot_dec:.1f} %" for k, v in sorted(decimals.items())))
+    print(
+        "Decimals per coordinate: " + ", ".join(f"{k}: {100 * v / tot_dec:.1f} %" for k, v in sorted(decimals.items()))
+    )
     tot_fr = sum(frac.values())
     print("Fractional part: " + ", ".join(f"{k}: {100 * v / tot_fr:.2f} %" for k, v in frac.items()))
-    print(f"Invalid parts: {invalid_parts} | non-simple (self-crossing): {nonsimple_parts} | zero length: {zero_len_parts} | consecutive repeated vertices: {dup_consec}")
-    print(f"Line end points exactly on the frame (x or y = 0 or 256): {ep_on_edge} of {ep_total} ({100 * ep_on_edge / ep_total:.1f} %)")
-    print(f"Parts crossing the tile (both ends on the frame): {parts_cross} | one end on the frame: {parts_one_edge} | none: {parts_inner}")
+    print(
+        f"Invalid parts: {invalid_parts} | non-simple (self-crossing): {nonsimple_parts} | zero length: {zero_len_parts} | consecutive repeated vertices: {dup_consec}"
+    )
+    print(
+        f"Line end points exactly on the frame (x or y = 0 or 256): {ep_on_edge} of {ep_total} ({100 * ep_on_edge / ep_total:.1f} %)"
+    )
+    print(
+        f"Parts crossing the tile (both ends on the frame): {parts_cross} | one end on the frame: {parts_one_edge} | none: {parts_inner}"
+    )
     print(f"Segment length between vertices (px): {fmt(summary(seg_len), 2)}")
     dup_wkt = sum(v for v in wkt_seen.values() if v > 1)
     print(f"Non-empty tiles whose WKT is repeated exactly in another tile: {dup_wkt}")
 
     ne_tiles = [t for t in per_tile if not t["empty"]]
     print("\nPer non-empty tile:")
-    for key, nd in (("parts", 1), ("vertices", 1), ("length_px", 1), ("length_m", 1), ("buf1m_cov", 4),
-                    ("junctions", 1), ("dead_inner", 1), ("dead_border", 1), ("components", 1)):
+    for key, nd in (
+        ("parts", 1),
+        ("vertices", 1),
+        ("length_px", 1),
+        ("length_m", 1),
+        ("buf1m_cov", 4),
+        ("junctions", 1),
+        ("dead_inner", 1),
+        ("dead_border", 1),
+        ("components", 1),
+    ):
         print(f"  {key:12s} {fmt(summary([t[key] for t in ne_tiles]), nd)}")
     vmax = max(t["vertices"] for t in ne_tiles)
-    print(f"  max vertices in a tile = {vmax} (limit quoted in the starter: 4096) | tiles > 1024 vertices: {sum(t['vertices'] > 1024 for t in ne_tiles)}")
+    print(
+        f"  max vertices in a tile = {vmax} (limit quoted in the starter: 4096) | tiles > 1024 vertices: {sum(t['vertices'] > 1024 for t in ne_tiles)}"
+    )
     all_len = sum(t["length_px"] for t in ne_tiles)
     all_cov = sum(t["buf1m_cov"] for t in per_tile) / len(per_tile)
     print(f"  mean 1 m buffer coverage over ALL tiles (incl. empty): {100 * all_cov:.2f} % of the area")
@@ -319,8 +378,10 @@ def main():
     comps = [c for v in comp_all.values() for c in v]
     for thr in SHORT_PX:
         short = [c for c in comps if c < thr]
-        print(f"  components < {thr} px: {len(short)} of {len(comps)} ({100 * len(short) / len(comps):.2f} %), "
-              f"{100 * sum(short) / all_len:.3f} % of the total length")
+        print(
+            f"  components < {thr} px: {len(short)} of {len(comps)} ({100 * len(short) / len(comps):.2f} %), "
+            f"{100 * sum(short) / all_len:.3f} % of the total length"
+        )
 
     # ---------------- per mpp group ----------------
     print("\n== Per mpp group (train) ==")
@@ -334,24 +395,44 @@ def main():
         ts = groups[k]
         ne = [t for t in ts if not t["empty"]]
         lm = [t["length_m"] for t in ne]
-        row = {"n": len(ts), "pct_empty": 100 * (len(ts) - len(ne)) / len(ts),
-               "length_m": summary(lm), "vertices": summary([t["vertices"] for t in ne]),
-               "junctions": summary([t["junctions"] for t in ne]),
-               "cov1m_all": sum(t["buf1m_cov"] for t in ts) / len(ts)}
+        row = {
+            "n": len(ts),
+            "pct_empty": 100 * (len(ts) - len(ne)) / len(ts),
+            "length_m": summary(lm),
+            "vertices": summary([t["vertices"] for t in ne]),
+            "junctions": summary([t["junctions"] for t in ne]),
+            "cov1m_all": sum(t["buf1m_cov"] for t in ts) / len(ts),
+        }
         grp_report[k] = row
-        print(f"{k:>7} {len(ts):5d} {row['pct_empty']:8.2f} {row['length_m'].get('med', float('nan')):10.1f} "
-              f"{row['length_m'].get('mean', float('nan')):12.1f} {row['length_m'].get('p95', float('nan')):10.1f} "
-              f"{row['vertices'].get('med', float('nan')):8.0f} {row['vertices'].get('max', float('nan')):8.0f} "
-              f"{row['junctions'].get('med', float('nan')):11.1f} {100 * row['cov1m_all']:10.2f}%")
+        print(
+            f"{k:>7} {len(ts):5d} {row['pct_empty']:8.2f} {row['length_m'].get('med', float('nan')):10.1f} "
+            f"{row['length_m'].get('mean', float('nan')):12.1f} {row['length_m'].get('p95', float('nan')):10.1f} "
+            f"{row['vertices'].get('med', float('nan')):8.0f} {row['vertices'].get('max', float('nan')):8.0f} "
+            f"{row['junctions'].get('med', float('nan')):11.1f} {100 * row['cov1m_all']:10.2f}%"
+        )
     report["groups"] = grp_report
     report["global"] = {
-        "n_train": len(per_tile), "n_nonempty": n_ne, "geom_types": dict(gtypes), "parse_errors": len(parse_err),
-        "bounds": [float(gmin[0]), float(gmin[1]), float(gmax[0]), float(gmax[1])], "oob_tiles": n_oob,
-        "decimals": dict(decimals), "frac": dict(frac), "invalid_parts": invalid_parts,
-        "nonsimple_parts": nonsimple_parts, "zero_len_parts": zero_len_parts, "dup_consec": dup_consec,
-        "endpoints_on_edge": ep_on_edge, "endpoints_total": ep_total, "parts_cross": parts_cross,
-        "parts_one_edge": parts_one_edge, "parts_inner": parts_inner, "seg_len": summary(seg_len),
-        "vertices_max": vmax, "dup_wkt_tiles": dup_wkt, "cov1m_all_mean": all_cov,
+        "n_train": len(per_tile),
+        "n_nonempty": n_ne,
+        "geom_types": dict(gtypes),
+        "parse_errors": len(parse_err),
+        "bounds": [float(gmin[0]), float(gmin[1]), float(gmax[0]), float(gmax[1])],
+        "oob_tiles": n_oob,
+        "decimals": dict(decimals),
+        "frac": dict(frac),
+        "invalid_parts": invalid_parts,
+        "nonsimple_parts": nonsimple_parts,
+        "zero_len_parts": zero_len_parts,
+        "dup_consec": dup_consec,
+        "endpoints_on_edge": ep_on_edge,
+        "endpoints_total": ep_total,
+        "parts_cross": parts_cross,
+        "parts_one_edge": parts_one_edge,
+        "parts_inner": parts_inner,
+        "seg_len": summary(seg_len),
+        "vertices_max": vmax,
+        "dup_wkt_tiles": dup_wkt,
+        "cov1m_all_mean": all_cov,
     }
 
     with open(os.path.join(a.out, "train_tile_stats.csv"), "w", newline="", encoding="utf-8") as f:

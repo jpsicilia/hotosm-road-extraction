@@ -15,6 +15,7 @@ Internal checks (they rely on no external source):
 
 Usage: python3 -I adjacency.py --train TRAIN.csv --test TEST.csv --out OUT_DIR
 """
+
 import argparse
 import collections
 import csv
@@ -25,11 +26,16 @@ import os
 from shapely import wkt
 
 EDGE = 256.0
-POS_TOL = 0.015            # px (coordinates come with 2 decimals)
-ANG_TOL = 3.0              # degrees
-MIN_SEG_FOR_ANGLE = 1.0    # px: below this, rounding makes the direction unreliable
-CITY = {"0.2953": "Freetown", "0.2954": "Freetown", "0.2985": "Nairobi",
-        "0.2477": "Stellenbosch", "0.2478": "Stellenbosch"}
+POS_TOL = 0.015  # px (coordinates come with 2 decimals)
+ANG_TOL = 3.0  # degrees
+MIN_SEG_FOR_ANGLE = 1.0  # px: below this, rounding makes the direction unreliable
+CITY = {
+    "0.2953": "Freetown",
+    "0.2954": "Freetown",
+    "0.2985": "Nairobi",
+    "0.2477": "Stellenbosch",
+    "0.2478": "Stellenbosch",
+}
 OPP = {"R": "L", "B": "T"}
 
 
@@ -116,7 +122,7 @@ def main():
                 continue
             k = round(pos * 100)
             for kk in (k - 1, k, k + 1):
-                for (t_b, posb, angb, segb) in index.get((ca, OPP[side], kk), []):
+                for t_b, posb, angb, segb in index.get((ca, OPP[side], kk), []):
                     if t_b == t_a or abs(posb - pos) > POS_TOL:
                         continue
                     checked = seg >= MIN_SEG_FOR_ANGLE and segb >= MIN_SEG_FOR_ANGLE
@@ -209,7 +215,9 @@ def main():
     print(f"Decisions: {dict(stats)}")
     print(f"Check 1 — horizontal neighbours with the same mpp: {h_same} of {len(h_edges)}")
     print(f"Position inconsistencies (per edge and direction): {conflicts} | two tiles on the same cell: {collisions}")
-    print(f"Check 2 — north→south order of mpp inside each mosaic: {dict(order_checks)} | rows with two different mpp: {mixed_rows}")
+    print(
+        f"Check 2 — north→south order of mpp inside each mosaic: {dict(order_checks)} | rows with two different mpp: {mixed_rows}"
+    )
     sizes_by_city = collections.defaultdict(list)
     for members in clusters:
         sizes_by_city[city_of[members[0]]].append(len(members))
@@ -218,21 +226,30 @@ def main():
     for city, sizes in sorted(sizes_by_city.items()):
         sizes.sort(reverse=True)
         n_city = sum(1 for v in city_of.values() if v == city)
-        print(f"  {city:12s} train tiles={n_city:5d} placed={sum(sizes):5d} mosaics={len(sizes):4d} "
-              f"largest={sizes[:8]} | in mosaics >=20: {sum(s for s in sizes if s >= 20)}")
+        print(
+            f"  {city:12s} train tiles={n_city:5d} placed={sum(sizes):5d} mosaics={len(sizes):4d} "
+            f"largest={sizes[:8]} | in mosaics >=20: {sum(s for s in sizes if s >= 20)}"
+        )
 
     # do the IDs follow a spatial order?
     def num(t):
         return int(t.split("_")[1])
+
     d_h = [num(y) - num(x) for x, y, k, _ in accepted if k == "H"]
     d_v = [num(y) - num(x) for x, y, k, _ in accepted if k == "V"]
+
     def share_small(ds, lim):
         return sum(1 for d in ds if abs(d) <= lim) / len(ds) if ds else float("nan")
+
     print("\n== Do the IDs follow a spatial order? ==")
-    print(f"ID difference between horizontal neighbours: |Δ|<=1 {100*share_small(d_h, 1):.1f} %, |Δ|<=10 {100*share_small(d_h, 10):.1f} %, "
-          f"median |Δ| = {sorted(abs(d) for d in d_h)[len(d_h)//2] if d_h else 'n/a'}")
-    print(f"ID difference between vertical neighbours:   |Δ|<=1 {100*share_small(d_v, 1):.1f} %, |Δ|<=10 {100*share_small(d_v, 10):.1f} %, "
-          f"median |Δ| = {sorted(abs(d) for d in d_v)[len(d_v)//2] if d_v else 'n/a'}")
+    print(
+        f"ID difference between horizontal neighbours: |Δ|<=1 {100 * share_small(d_h, 1):.1f} %, |Δ|<=10 {100 * share_small(d_h, 10):.1f} %, "
+        f"median |Δ| = {sorted(abs(d) for d in d_h)[len(d_h) // 2] if d_h else 'n/a'}"
+    )
+    print(
+        f"ID difference between vertical neighbours:   |Δ|<=1 {100 * share_small(d_v, 1):.1f} %, |Δ|<=10 {100 * share_small(d_v, 10):.1f} %, "
+        f"median |Δ| = {sorted(abs(d) for d in d_v)[len(d_v) // 2] if d_v else 'n/a'}"
+    )
     all_ids = sorted([(num(r["ID"]), 1) for r in tr] + [(num(r["ID"]), 0) for r in te])
     nums = [n for n, _ in all_ids]
     print(f"ID range: {nums[0]}–{nums[-1]} | numbers used: {len(nums)} | gaps: {nums[-1] - nums[0] + 1 - len(nums)}")
@@ -243,7 +260,7 @@ def main():
     same = sum(1 for i in range(1, len(city_seq)) if city_seq[i] == city_seq[i - 1]) / (len(city_seq) - 1)
     freq = collections.Counter(city_seq)
     expected = sum((c / len(city_seq)) ** 2 for c in freq.values())
-    print(f"Consecutive IDs from the same city: {100*same:.1f} % (expected at random {100*expected:.1f} %)")
+    print(f"Consecutive IDs from the same city: {100 * same:.1f} % (expected at random {100 * expected:.1f} %)")
 
     with open(os.path.join(a.out, "train_mosaic.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
@@ -255,12 +272,24 @@ def main():
             else:
                 w.writerow([t, city_of[t], mpp_of[t], "", "", "", 0])
     with open(os.path.join(a.out, "adjacency_summary.json"), "w", encoding="utf-8") as f:
-        json.dump({"stats": dict(stats), "h_same_mpp": [h_same, len(h_edges)], "conflicts": conflicts,
-                   "collisions": collisions, "order_checks": dict(order_checks), "mixed_rows": mixed_rows,
-                   "placed": placed, "clusters": len(clusters),
-                   "sizes_by_city": {k: v for k, v in sizes_by_city.items()},
-                   "runs": [runs, mu, z], "same_city_consecutive": [same, expected]},
-                  f, ensure_ascii=False, indent=1)
+        json.dump(
+            {
+                "stats": dict(stats),
+                "h_same_mpp": [h_same, len(h_edges)],
+                "conflicts": conflicts,
+                "collisions": collisions,
+                "order_checks": dict(order_checks),
+                "mixed_rows": mixed_rows,
+                "placed": placed,
+                "clusters": len(clusters),
+                "sizes_by_city": {k: v for k, v in sizes_by_city.items()},
+                "runs": [runs, mu, z],
+                "same_city_consecutive": [same, expected],
+            },
+            f,
+            ensure_ascii=False,
+            indent=1,
+        )
     print(f"\nSaved: {a.out}/train_mosaic.csv and {a.out}/adjacency_summary.json")
 
 

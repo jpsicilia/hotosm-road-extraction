@@ -11,6 +11,7 @@
 Writes kaggle/notebook/hotosm_train.ipynb and kaggle/notebook/kernel-metadata.json.
 Push with:  kaggle kernels push -p kaggle/notebook
 """
+
 import argparse
 import json
 import os
@@ -18,36 +19,83 @@ import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 OWNER = "pablosicilia"
 SRC_DATASET = f"{OWNER}/hotosm-roadseg-src"
-DATASETS = [f"{OWNER}/road-extrension-data-train",  # sic: the typo is in the real slug
-            f"{OWNER}/road-extension-data-test", SRC_DATASET]
-_BASE = {"SELECT_BY": "f1", "USE_TTA": False, "ENCODER": "resnet34", "ENCODER_LR_MULT": 1.0,
-         "LR": 3e-4, "SAVE_PROBS": True, "CLOSE_GAPS_M": 0.0, "PRUNE_SPURS_M": 0.0, "MAX_HOURS": 0.0,
-         "VIT_INPUT": 448, "EVAL_EVERY": 1, "NO_TOPOLOGY": False, "ORIENT_WEIGHT": 0.0,
-         "EXTRA_PER_BATCH": 0, "INPUT_SCALE": 1, "LINE_WEIGHT": 0.0, "LINE_SIGMA": 1.0, "LINE_MIX": 0.5,
-         "NO_CITY_WEIGHTS": False}
+DATASETS = [
+    f"{OWNER}/road-extrension-data-train",  # sic: the typo is in the real slug
+    f"{OWNER}/road-extension-data-test",
+    SRC_DATASET,
+]
+_BASE = {
+    "SELECT_BY": "f1",
+    "USE_TTA": False,
+    "ENCODER": "resnet34",
+    "ENCODER_LR_MULT": 1.0,
+    "LR": 3e-4,
+    "SAVE_PROBS": True,
+    "CLOSE_GAPS_M": 0.0,
+    "PRUNE_SPURS_M": 0.0,
+    "MAX_HOURS": 0.0,
+    "VIT_INPUT": 448,
+    "EVAL_EVERY": 1,
+    "NO_TOPOLOGY": False,
+    "ORIENT_WEIGHT": 0.0,
+    "EXTRA_PER_BATCH": 0,
+    "INPUT_SCALE": 1,
+    "LINE_WEIGHT": 0.0,
+    "LINE_SIGMA": 1.0,
+    "LINE_MIX": 0.5,
+    "NO_CITY_WEIGHTS": False,
+}
 MODES = {
     "smoke": {**_BASE, "EPOCHS": 2},
     "full": {**_BASE, "EPOCHS": 30},
     # D7 (3 Dec): allowed, but only after DINOv2 is declared on the forum.
     # E06 / E07 (Pablo, 6 Dec): validate every 2 epochs + the last, F1 only during training (APLS/TOPO
     # offline), guard at epoch 2: stop if the projected run exceeds 4 h (DINOv2) / 2.5 h (ConvNeXt).
-    "dinov2": {**_BASE, "EPOCHS": 30, "ENCODER": "dinov2_vits14", "ENCODER_LR_MULT": 0.1, "MAX_HOURS": 4.0,
-               "EVAL_EVERY": 2, "NO_TOPOLOGY": True},
-    "convnext": {**_BASE, "EPOCHS": 30, "ENCODER": "convnext_small", "MAX_HOURS": 2.5,
-                 "EVAL_EVERY": 2, "NO_TOPOLOGY": True},
+    "dinov2": {
+        **_BASE,
+        "EPOCHS": 30,
+        "ENCODER": "dinov2_vits14",
+        "ENCODER_LR_MULT": 0.1,
+        "MAX_HOURS": 4.0,
+        "EVAL_EVERY": 2,
+        "NO_TOPOLOGY": True,
+    },
+    "convnext": {
+        **_BASE,
+        "EPOCHS": 30,
+        "ENCODER": "convnext_small",
+        "MAX_HOURS": 2.5,
+        "EVAL_EVERY": 2,
+        "NO_TOPOLOGY": True,
+    },
     # E09 (Pablo, 7 Dec): ResNet-34 fold 0 as E04, new validation (5 thresholds, F1 only, every 2 epochs),
     # plus a road-orientation head (36 classes, cross-entropy on road pixels, weight 0.5). Own kernel.
-    "orient": {**_BASE, "EPOCHS": 30, "MAX_HOURS": 2.0, "EVAL_EVERY": 2, "NO_TOPOLOGY": True,
-               "ORIENT_WEIGHT": 0.5},
+    "orient": {**_BASE, "EPOCHS": 30, "MAX_HOURS": 2.0, "EVAL_EVERY": 2, "NO_TOPOLOGY": True, "ORIENT_WEIGHT": 0.5},
     # E10 (Pablo, 8 Dec): E06 v5 (DINOv2 448, 30 epochs, encoder lr x 0.1, validation every 2 epochs, guard 4 h)
     # plus SpaceNet 3 tiles (Khartoum, Shanghai, Vegas) as 5 of every 16 tiles per batch (31 %), same 361
     # batches per epoch as E06; validation on our fold-0 tiles only. Tiles from the CPU kernel (pinned version).
-    "e10": {**_BASE, "EPOCHS": 30, "ENCODER": "dinov2_vits14", "ENCODER_LR_MULT": 0.1, "MAX_HOURS": 4.0,
-            "EVAL_EVERY": 2, "NO_TOPOLOGY": True, "EXTRA_PER_BATCH": 5},
+    "e10": {
+        **_BASE,
+        "EPOCHS": 30,
+        "ENCODER": "dinov2_vits14",
+        "ENCODER_LR_MULT": 0.1,
+        "MAX_HOURS": 4.0,
+        "EVAL_EVERY": 2,
+        "NO_TOPOLOGY": True,
+        "EXTRA_PER_BATCH": 5,
+    },
     # E12 (Pablo, 10 Dec; D7 updated): DINOv3 ViT-L/16 SAT-493M at 256 px, fold 0, 20 epochs, encoder lr x 0.1,
     # validation from epoch 4 (default) every 2 epochs, guard 2.8 h at epoch 4, val and test probabilities saved.
-    "e12": {**_BASE, "EPOCHS": 20, "ENCODER": "dinov3_vitl16_sat", "ENCODER_LR_MULT": 0.1, "MAX_HOURS": 2.8,
-            "EVAL_EVERY": 2, "NO_TOPOLOGY": True, "VIT_INPUT": 256},
+    "e12": {
+        **_BASE,
+        "EPOCHS": 20,
+        "ENCODER": "dinov3_vitl16_sat",
+        "ENCODER_LR_MULT": 0.1,
+        "MAX_HOURS": 2.8,
+        "EVAL_EVERY": 2,
+        "NO_TOPOLOGY": True,
+        "VIT_INPUT": 256,
+    },
     # E11 (Pablo, 9 Dec): ResNet-34 fold 0 as E04 with the new validation (as E09 without the orientation head),
     # tile enlarged x2 (256 -> 512, bilinear) before the network, logits back to 256 before loss and vectoriser.
     # Pablo's budget: launch only if <= 2 h; estimate ~2.0 h (1.6-2.8 h), so the guard enforces it at epoch 4.
@@ -65,15 +113,20 @@ MODES["e16"] = {**MODES["e12"], "EPOCHS": 14, "ENCODER": "dinov3_vitl16_sat_r34"
 EXP_KERNELS = {m: f"{OWNER}/hotosm-roadseg-{m}" for m in ("e14", "e15", "e16")}
 
 CELLS = [
-    ("markdown", """# HOTOSM road segmentation: train fold 0 (D2) and predict
+    (
+        "markdown",
+        """# HOTOSM road segmentation: train fold 0 (D2) and predict
 
 Built from the private `roadseg` package (dataset `{src}`). U-Net ResNet-34 with torchvision ImageNet
 weights (needs **Internet on**), 5 px bands at 256 px, city-weighted sampling and D6 augmentations.
 Checkpoint and threshold are chosen on fold 0 with buffered F1 at 1 m (or the APPROXIMATE combined
 score if `SELECT_BY = "combined"`), never with mask F1. Output: `/kaggle/working/submission.csv`.
 
-Mode: **{mode}**. `smoke` = 2 epochs to catch errors before the long run."""),
-    ("code", """MODE = "{mode}"
+Mode: **{mode}**. `smoke` = 2 epochs to catch errors before the long run.""",
+    ),
+    (
+        "code",
+        """MODE = "{mode}"
 EPOCHS = {EPOCHS}
 SELECT_BY = "{SELECT_BY}"  # "f1" (default, buffered F1 at 1 m) or "combined" (approximate 0.5 F1 + 0.3 APLS + 0.2 TOPO)
 USE_TTA = {USE_TTA}  # 8-way TTA at test time; the threshold is chosen WITHOUT TTA, so keep False until validated
@@ -99,8 +152,11 @@ LR = {LR}
 WORKERS = 4
 SEED = 42
 LIMIT_TRAIN = 0  # debug only: 0 = all tiles
-LIMIT_VAL = 0"""),
-    ("code", """# Dependencies: install smp BEFORE importing torch, then check pip did not replace torch.
+LIMIT_VAL = 0""",
+    ),
+    (
+        "code",
+        """# Dependencies: install smp BEFORE importing torch, then check pip did not replace torch.
 import subprocess, sys
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "segmentation-models-pytorch==0.6.0"], check=True)
 if "dinov3" in ENCODER:  # E12: the DINOv3 tags need timm >= 1.0.20
@@ -109,8 +165,11 @@ import torch, torchvision
 print("torch", torch.__version__, "torchvision", torchvision.__version__, "| cuda", torch.cuda.is_available(),
       torch.cuda.get_device_name(0) if torch.cuda.is_available() else "")
 assert torch.cuda.is_available(), "Turn on a GPU accelerator"
-"""),
-    ("code", """# Merge train and test into one DATA_DIR with symlinks (train and test are separate datasets).
+""",
+    ),
+    (
+        "code",
+        """# Merge train and test into one DATA_DIR with symlinks (train and test are separate datasets).
 import glob, os
 INPUT = "/kaggle/input"
 zindi_dirs = sorted({os.path.dirname(p) for p in glob.glob(f"{INPUT}/**/zindi/images", recursive=True)})
@@ -132,8 +191,11 @@ print("images:", n_images, "| files:", sorted(f for f in os.listdir(DATA_DIR) if
 assert n_images == 11794, n_images
 for f in ("Train.csv", "Test.csv"):
     assert os.path.exists(f"{DATA_DIR}/{f}"), f
-"""),
-    ("code", """# Code: copy the roadseg package (private dataset) to a writable folder and import it.
+""",
+    ),
+    (
+        "code",
+        """# Code: copy the roadseg package (private dataset) to a writable folder and import it.
 import shutil
 # Only the code dataset has a VERSION file next to roadseg/ (a kernel output used as input has a copy too).
 pkg = [p for p in glob.glob(f"{INPUT}/**/roadseg/__init__.py", recursive=True)
@@ -146,8 +208,11 @@ MOSAIC_CSV = f"{SRC_ROOT}/derived/train_mosaic.csv"
 sys.path.insert(0, CODE_DIR)
 version = open(f"{SRC_ROOT}/VERSION").read().strip() if os.path.exists(f"{SRC_ROOT}/VERSION") else "unknown"
 print("roadseg version:", version, "| mosaic:", MOSAIC_CSV)
-"""),
-    ("code", """# Fail early if the pretrained weights cannot be downloaded (Internet must be on).
+""",
+    ),
+    (
+        "code",
+        """# Fail early if the pretrained weights cannot be downloaded (Internet must be on).
 if ENCODER == "resnet34":
     from torchvision.models import ResNet34_Weights, resnet34
     resnet34(weights=ResNet34_Weights.IMAGENET1K_V1)
@@ -171,8 +236,11 @@ else:
 from roadseg.cv import load_folds
 folds = load_folds(MOSAIC_CSV)
 print(folds.groupby(["fold", "city"]).size().unstack())
-"""),
-    ("code", """# Train. Runs as a subprocess so DataLoader workers and the metric process pool behave as on the CLI.
+""",
+    ),
+    (
+        "code",
+        """# Train. Runs as a subprocess so DataLoader workers and the metric process pool behave as on the CLI.
 def run(cmd):
     env = {**os.environ, "PYTHONPATH": CODE_DIR}
     print("$", " ".join(cmd), flush=True)
@@ -221,8 +289,11 @@ run([sys.executable, "-m", "roadseg.train", "--data-dir", DATA_DIR, "--train-csv
     + (["--no-city-weights"] if NO_CITY_WEIGHTS else [])
     + (["--no-topology-report"] if NO_TOPOLOGY else [])
     + (["--save-val-probs", "/kaggle/working/val_probs.npz"] if SAVE_PROBS else []) + EXTRA_ARGS)
-"""),
-    ("code", """# Validation summary (fold 0). APLS / TOPO / combined are APPROXIMATIONS (metric.py).
+""",
+    ),
+    (
+        "code",
+        """# Validation summary (fold 0). APLS / TOPO / combined are APPROXIMATIONS (metric.py).
 import json
 import pandas as pd
 h = json.load(open(f"{OUT}/history.json"))
@@ -232,8 +303,11 @@ rows = [{"epoch": r["epoch"], "loss": r["train_loss"], "f1": r["val"]["f1"], "f1
          "combined~_mix": r["val"].get("combined_test_mix"), "sec": r["seconds"]} for r in h["history"] if "val" in r]
 display(pd.DataFrame(rows).round(4))
 print("best:", json.dumps(h["best"], indent=1))
-"""),
-    ("code", """# Predict the test set with the best checkpoint and its threshold; write and validate submission.csv.
+""",
+    ),
+    (
+        "code",
+        """# Predict the test set with the best checkpoint and its threshold; write and validate submission.csv.
 SUB = "/kaggle/working/submission.csv"
 cmd = [sys.executable, "-m", "roadseg.predict", "--data-dir", DATA_DIR, "--test-csv", f"{DATA_DIR}/Test.csv",
        "--checkpoint", f"{OUT}/best.pt", "--out", SUB, "--workers", str(WORKERS),
@@ -252,7 +326,8 @@ sub = pd.read_csv(SUB, keep_default_na=False)
 print(f"submission OK: {len(sub)} rows, non-empty {(sub.geometry != 'MULTILINESTRING EMPTY').mean():.1%} "
       f"(E00 starter: 59.6 %)")
 display(sub.head())
-"""),
+""",
+    ),
 ]
 
 
@@ -262,9 +337,11 @@ TIMING_KERNEL = f"{OWNER}/hotosm-roadseg-timing"
 # DINOv3 ViT-L/16 timing (Pablo, 7 Dec): architecture only, no weights (D7), own kernel.
 TIMING_DINOV3_KERNEL = f"{OWNER}/hotosm-roadseg-timing-dinov3"
 TIMING_DINOV2_LARGE_KERNEL = f"{OWNER}/hotosm-roadseg-timing-dinov2-large"
-TIMING_CONFIGS = {"timing": "resnet34_256,dinov2_448,dinov2_336,convnext_small_256",
-                  "timing_dinov3": "dinov3_vitl16_256,dinov3_vitl16_448",
-                  "timing_dinov2_large": "dinov2b_448,dinov2b_336,dinov2l_448,dinov2l_336"}
+TIMING_CONFIGS = {
+    "timing": "resnet34_256,dinov2_448,dinov2_336,convnext_small_256",
+    "timing_dinov3": "dinov3_vitl16_256,dinov3_vitl16_448",
+    "timing_dinov2_large": "dinov2b_448,dinov2b_336,dinov2l_448,dinov2l_336",
+}
 ORIENT_KERNEL = f"{OWNER}/hotosm-roadseg-orient"
 E10_KERNEL = f"{OWNER}/hotosm-roadseg-e10"
 E11_KERNEL = f"{OWNER}/hotosm-roadseg-e11"
@@ -273,15 +350,20 @@ E12B_KERNEL = f"{OWNER}/hotosm-roadseg-e12-b"  # E12 relaunched (10 Dec): hotosm
 SPACENET_KERNEL = f"{OWNER}/hotosm-roadseg-spacenet"  # CPU only: SpaceNet 3 tiles for E10
 SPACENET_VERSION = 1  # pinned version of the CPU kernel output that E10 reads (checked overlays)
 SPACENET_CELLS = [
-    ("markdown", """# HOTOSM road segmentation: SpaceNet 3 Roads tiles for E10 (CPU, no GPU quota)
+    (
+        "markdown",
+        """# HOTOSM road segmentation: SpaceNet 3 Roads tiles for E10 (CPU, no GPU quota)
 
 SpaceNet 3 Roads (CC BY-SA 4.0), downloaded over anonymous HTTPS from the public bucket
 `s3://spacenet-dataset/spacenet/SN3_roads/train/` (AOIs Khartoum, Shanghai, Las Vegas; PS-RGB and the
 road label CSV only). Per image: 2-98 % stretch per band to 8 bits, resample to square 0.295 m pixels,
 256 px tiles, tiles with > 5 % no-data dropped, lines (WKT_Pix) scaled and clipped like the image.
 Outputs: `spacenet/images.tar`, `spacenet/tiles.csv`, `spacenet/provenance.csv` (S3 key, size, ETag),
-`spacenet/overlays/<city>.png`. Code: dataset `{src}` (mode {mode})."""),
-    ("code", """import glob, os, shutil, subprocess, sys, tarfile, time
+`spacenet/overlays/<city>.png`. Code: dataset `{src}` (mode {mode}).""",
+    ),
+    (
+        "code",
+        """import glob, os, shutil, subprocess, sys, tarfile, time
 INPUT = "/kaggle/input"
 try:
     import tifffile
@@ -294,8 +376,11 @@ SRC_ROOT = os.path.dirname(os.path.dirname(pkg[0]))
 CODE_DIR = "/kaggle/working/code"
 shutil.copytree(f"{SRC_ROOT}/roadseg", f"{CODE_DIR}/roadseg", dirs_exist_ok=True)
 print("roadseg version:", open(f"{SRC_ROOT}/VERSION").read().strip(), "| cpus", os.cpu_count())
-"""),
-    ("code", """OUT = "/kaggle/working/spacenet"
+""",
+    ),
+    (
+        "code",
+        """OUT = "/kaggle/working/spacenet"
 TMP = "/kaggle/tmp_spacenet"  # images outside /kaggle/working: only the tar is kept as output
 env = {**os.environ, "PYTHONPATH": CODE_DIR}
 t0 = time.time()
@@ -315,23 +400,34 @@ print(f"done in {(time.time() - t0) / 60:.1f} min")
 for f in sorted(os.listdir(OUT)):
     q = f"{OUT}/{f}"
     print(f, f"{os.path.getsize(q) / 2**20:.0f} MB" if os.path.isfile(q) else "")
-"""),
+""",
+    ),
 ]
 TIMING_CELLS = [
-    ("markdown", """# HOTOSM road segmentation: timing benchmark (no real training)
+    (
+        "markdown",
+        """# HOTOSM road segmentation: timing benchmark (no real training)
 
 ~100 training iterations per configuration (no pretrained weights: same compute), inference speed and
 the CPU cost of one validation on E04's saved probabilities (kernel `{probs_kernel}` attached), then
-how many epochs fit in the GPU budget. Code: dataset `{src}`."""),
-    ("code", """MODE = "{mode}"
+how many epochs fit in the GPU budget. Code: dataset `{src}`.""",
+    ),
+    (
+        "code",
+        """MODE = "{mode}"
 CONFIGS = "{configs}"
 ITERS = 100
 WARMUP = 10
 BATCH_SIZE = 16
 WORKERS = 4
-BUDGET_HOURS = 5.0"""),
-    CELLS[2], CELLS[3], CELLS[4],
-    ("code", """# Pre-read the images (as the training notebook does), then run the benchmark.
+BUDGET_HOURS = 5.0""",
+    ),
+    CELLS[2],
+    CELLS[3],
+    CELLS[4],
+    (
+        "code",
+        """# Pre-read the images (as the training notebook does), then run the benchmark.
 import time
 from concurrent.futures import ThreadPoolExecutor
 def _read(path):
@@ -360,23 +456,34 @@ p = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STD
 for line in p.stdout:
     print(line, end="", flush=True)
 assert p.wait() == 0, p.returncode
-"""),
+""",
+    ),
 ]
 # DINOv2 runs go to their own kernel, so they never overwrite the ResNet run's best.pt (E04).
 DINOV2_KERNEL = f"{OWNER}/hotosm-roadseg-dinov2"
 CONVNEXT_KERNEL = f"{OWNER}/hotosm-roadseg-convnext"
 PROBS_CELLS = [
-    ("markdown", """# HOTOSM road segmentation: probabilities only (no training)
+    (
+        "markdown",
+        """# HOTOSM road segmentation: probabilities only (no training)
 
 Loads `run/best.pt` from the output of the kernel `{train_kernel}` (attached as input) and, with the
 current `roadseg` code (dataset `{src}`), writes `val_probs.npz` (fold of the checkpoint) and
 `test_probs.npz` (float16, compressed) for offline tuning (`scripts/tune_offline.py`, E05), plus a
-fresh `submission.csv`. Checks that validation F1 and the submission match the training run."""),
-    ("code", """MODE = "{mode}"
+fresh `submission.csv`. Checks that validation F1 and the submission match the training run.""",
+    ),
+    (
+        "code",
+        """MODE = "{mode}"
 WORKERS = 4
-BATCH_SIZE = 32"""),
-    CELLS[2], CELLS[3], CELLS[4],
-    ("code", """# Checkpoint and training-run artefacts from the attached kernel output.
+BATCH_SIZE = 32""",
+    ),
+    CELLS[2],
+    CELLS[3],
+    CELLS[4],
+    (
+        "code",
+        """# Checkpoint and training-run artefacts from the attached kernel output.
 import json
 import pandas as pd
 import torch
@@ -391,8 +498,11 @@ hist = json.load(open(f"{RUN_DIR}/history.json"))
 OLD_SUB = os.path.join(os.path.dirname(RUN_DIR), "submission.csv")
 print("training best:", {k: hist["best"][k] for k in ("epoch", "threshold", "f1", "f1_test_mix")})
 del ck
-"""),
-    ("code", """# Validation probabilities: same fold and order as in training, via the predict CLI.
+""",
+    ),
+    (
+        "code",
+        """# Validation probabilities: same fold and order as in training, via the predict CLI.
 def run(cmd):
     env = {**os.environ, "PYTHONPATH": CODE_DIR}
     print("$", " ".join(cmd), flush=True)
@@ -422,8 +532,11 @@ print(f"val F1 now {row['f1']:.5f} mix {row['f1_test_mix']:.5f} | training run {
       f"mix {hist['best']['f1_test_mix']:.5f} | diff {row['f1_test_mix'] - hist['best']['f1_test_mix']:+.5f}")
 print("per city:", {k: round(v, 4) for k, v in row["f1_by_city"].items()})
 del v_probs
-"""),
-    ("code", """# Test probabilities and a fresh submission; compare with the training kernel's submission.
+""",
+    ),
+    (
+        "code",
+        """# Test probabilities and a fresh submission; compare with the training kernel's submission.
 from roadseg.submission import check_submission
 SUB = "/kaggle/working/submission.csv"
 TEST_CSV = f"{DATA_DIR}/Test.csv"
@@ -440,7 +553,8 @@ if os.path.exists(OLD_SUB):
     print(f"identical geometry to the training kernel's submission: {(old.geometry == new.geometry).mean():.2%}")
 for f in ("val_probs.npz", "test_probs.npz"):
     print(f, f"{os.path.getsize(f'/kaggle/working/{f}') / 2**20:.0f} MB")
-"""),
+""",
+    ),
 ]
 
 # Folds 1-4 (Pablo, 7 Dec): one kernel per encoder, folds run one after another with E07's settings
@@ -454,22 +568,39 @@ FOLDS_MODES = {
     "folds_dinov2": {"ENCODER": "dinov2_vits14", "BUDGET_HOURS": 9.0, "ENCODER_LR_MULT": 0.1},
     # E12 folds (Pablo, 10 Dec, if E12 passes its rule): DINOv3 ViT-L/16 SAT at 256 px, encoder lr x 0.1, 14 epochs
     # (E12's best epoch was 14 of 20: ~30 % less GPU), two kernels in parallel, two folds each (~1.6 h per fold).
-    "folds_dinov3_a": {"ENCODER": "dinov3_vitl16_sat", "BUDGET_HOURS": 4.0, "ENCODER_LR_MULT": 0.1, "FOLDS": [1, 2],
-                       "EPOCHS": 14, "VIT_INPUT": 256},
-    "folds_dinov3_b": {"ENCODER": "dinov3_vitl16_sat", "BUDGET_HOURS": 4.0, "ENCODER_LR_MULT": 0.1, "FOLDS": [3, 4],
-                       "EPOCHS": 14, "VIT_INPUT": 256},
+    "folds_dinov3_a": {
+        "ENCODER": "dinov3_vitl16_sat",
+        "BUDGET_HOURS": 4.0,
+        "ENCODER_LR_MULT": 0.1,
+        "FOLDS": [1, 2],
+        "EPOCHS": 14,
+        "VIT_INPUT": 256,
+    },
+    "folds_dinov3_b": {
+        "ENCODER": "dinov3_vitl16_sat",
+        "BUDGET_HOURS": 4.0,
+        "ENCODER_LR_MULT": 0.1,
+        "FOLDS": [3, 4],
+        "EPOCHS": 14,
+        "VIT_INPUT": 256,
+    },
 }
 _FOLDS_DEFAULTS = {"FOLDS": [1, 2, 3, 4], "EPOCHS": 30, "VIT_INPUT": 448}
 FOLDS_MODES = {k: {**_FOLDS_DEFAULTS, **v} for k, v in FOLDS_MODES.items()}
 FOLDS_KERNELS = {m: f"{OWNER}/hotosm-roadseg-{m.replace('_', '-')}" for m in FOLDS_MODES}
 FOLDS_CELLS = [
-    ("markdown", """# HOTOSM road segmentation: folds 1-4 ({ENCODER})
+    (
+        "markdown",
+        """# HOTOSM road segmentation: folds 1-4 ({ENCODER})
 
 Same settings as the fold-0 run: {EPOCHS} epochs, validation every 2 epochs and the last (F1 only; APLS/TOPO
 offline), checkpoint by F1, float16 validation and test probabilities saved per fold in
 `/kaggle/working/fold<k>/`. Folds run one after another; the time budget ({BUDGET_HOURS} h) is shared
-among the folds still to run and enforced by the training guard after epoch 4. Code: dataset `{src}`."""),
-    ("code", """MODE = "{mode}"
+among the folds still to run and enforced by the training guard after epoch 4. Code: dataset `{src}`.""",
+    ),
+    (
+        "code",
+        """MODE = "{mode}"
 FOLDS = {FOLDS}
 ENCODER = "{ENCODER}"
 BUDGET_HOURS = {BUDGET_HOURS}  # whole kernel, all folds; each fold gets (time left) / (folds left)
@@ -481,9 +612,15 @@ VIT_INPUT = {VIT_INPUT}  # ViT encoders only (E06 DINOv2: 448; E12 DINOv3: 256)
 BATCH_SIZE = 16
 LR = 0.0003
 WORKERS = 4
-SEED = 42"""),
-    CELLS[2], CELLS[3], CELLS[4], CELLS[5],
-    ("code", """# The folds are computed at run time by scikit-learn's StratifiedGroupKFold, whose assignment depends on
+SEED = 42""",
+    ),
+    CELLS[2],
+    CELLS[3],
+    CELLS[4],
+    CELLS[5],
+    (
+        "code",
+        """# The folds are computed at run time by scikit-learn's StratifiedGroupKFold, whose assignment depends on
 # the sklearn version (local 1.9.1 gives 1449 validation tiles in fold 0). Stop at once unless this image
 # reproduces the partition used by E04 / E07 (fold 0 = 1470 tiles), so folds 1-4 complement that fold 0.
 import sklearn
@@ -491,8 +628,11 @@ EXPECTED = {0: 1470, 1: 1370, 2: 1355, 3: 1589, 4: 1462}  # Kaggle, E04 / E07 lo
 sizes = folds["fold"].value_counts().sort_index().to_dict()
 print("sklearn", sklearn.__version__, "| validation tiles per fold:", sizes)
 assert sizes == EXPECTED, f"fold partition differs from E04/E07: {sizes}"
-"""),
-    ("code", """# Train and predict each fold in turn. A fold stopped by the guard (or failing) ends the loop;
+""",
+    ),
+    (
+        "code",
+        """# Train and predict each fold in turn. A fold stopped by the guard (or failing) ends the loop;
 # folds already finished keep their outputs.
 import json, time
 from concurrent.futures import ThreadPoolExecutor
@@ -552,7 +692,8 @@ for d in done:
     for f in ("val_probs.npz", "test_probs.npz"):
         path = f"/kaggle/working/fold{d['fold']}/{f}"
         print(path, f"{os.path.getsize(path) / 2**20:.0f} MB")
-"""),
+""",
+    ),
 ]
 
 # TTA (Pablo, 8 Dec): 8-way dihedral TTA for the 15 fold models, two kernels in parallel. Each source kernel is
@@ -560,14 +701,23 @@ for d in done:
 # every checkpoint and that it reproduces the validation probabilities its run saved.
 # (encoder, fold, best epoch, kernel slug, checkpoint path, kernel slug of saved val probs, val probs path)
 TTA_SOURCES = {
-    "hotosm-roadseg-train": 2, "hotosm-roadseg-probs": 1, "hotosm-roadseg-dinov2": 5, "hotosm-roadseg-convnext": 1,
-    "hotosm-roadseg-folds-resnet34": 2, "hotosm-roadseg-folds-convnext": 1, "hotosm-roadseg-folds-dinov2": 1,
-    "hotosm-roadseg-e10": 1, "hotosm-roadseg-e11": 2,  # E11 v1 was stopped by the guard; v2 is the evaluated run
+    "hotosm-roadseg-train": 2,
+    "hotosm-roadseg-probs": 1,
+    "hotosm-roadseg-dinov2": 5,
+    "hotosm-roadseg-convnext": 1,
+    "hotosm-roadseg-folds-resnet34": 2,
+    "hotosm-roadseg-folds-convnext": 1,
+    "hotosm-roadseg-folds-dinov2": 1,
+    "hotosm-roadseg-e10": 1,
+    "hotosm-roadseg-e11": 2,  # E11 v1 was stopped by the guard; v2 is the evaluated run
     "hotosm-roadseg-e12-b": 1,  # E12 (DINOv3 ViT-L/16 SAT), best epoch 14
 }
 _FOLD_EPOCHS = {"resnet34": (20, 22, 26, 28), "convnext_small": (22, 18, 24, 22), "dinov2_vits14": (20, 26, 24, 26)}
-_FOLDS_SLUG = {"resnet34": "hotosm-roadseg-folds-resnet34", "convnext_small": "hotosm-roadseg-folds-convnext",
-               "dinov2_vits14": "hotosm-roadseg-folds-dinov2"}
+_FOLDS_SLUG = {
+    "resnet34": "hotosm-roadseg-folds-resnet34",
+    "convnext_small": "hotosm-roadseg-folds-convnext",
+    "dinov2_vits14": "hotosm-roadseg-folds-dinov2",
+}
 _FOLD0 = {  # fold 0 = E04 / E07 / E06; E04's validation probabilities come from the probs kernel
     "resnet34": (22, "hotosm-roadseg-train", "run/best.pt", "hotosm-roadseg-probs", "val_probs.npz"),
     "convnext_small": (26, "hotosm-roadseg-convnext", "run/best.pt", "hotosm-roadseg-convnext", "val_probs.npz"),
@@ -584,36 +734,52 @@ def tta_models(encoders) -> list[tuple]:
             continue
         rows.append((enc, 0) + _FOLD0[enc])
         for k, ep in zip((1, 2, 3, 4), _FOLD_EPOCHS[enc]):
-            rows.append((enc, k, ep, _FOLDS_SLUG[enc], f"fold{k}/run/best.pt", _FOLDS_SLUG[enc], f"fold{k}/val_probs.npz"))
+            rows.append(
+                (enc, k, ep, _FOLDS_SLUG[enc], f"fold{k}/run/best.pt", _FOLDS_SLUG[enc], f"fold{k}/val_probs.npz")
+            )
     return rows
 
 
-TTA_MODES = {"tta_dinov2": ("dinov2_vits14",), "tta_rc": ("resnet34", "convnext_small"),
-             "tta_dinov2_b": ("dinov2_vits14",),  # -b: same notebook, new kernel (v1 stuck in the queue, 8 Dec)
-             # Pablo, 9 Dec: fold-0 TTA of E10 (DINOv2 + SpaceNet, best epoch 24) and E11 (ResNet-34 input x2, epoch 22)
-             "tta_e10_e11": (("dinov2_vits14", 0, 24, "hotosm-roadseg-e10", "run/best.pt", "hotosm-roadseg-e10",
-                              "val_probs.npz"),
-                             ("resnet34", 0, 22, "hotosm-roadseg-e11", "run/best.pt", "hotosm-roadseg-e11",
-                              "val_probs.npz")),
-             # Pablo, 10 Dec: fold-0 TTA of E12 (DINOv3 ViT-L/16 SAT-493M, best epoch 14) for its V1 rule
-             "tta_e12": (("dinov3_vitl16_sat", 0, 14, "hotosm-roadseg-e12-b", "run/best.pt", "hotosm-roadseg-e12-b",
-                          "val_probs.npz"),)}
+TTA_MODES = {
+    "tta_dinov2": ("dinov2_vits14",),
+    "tta_rc": ("resnet34", "convnext_small"),
+    "tta_dinov2_b": ("dinov2_vits14",),  # -b: same notebook, new kernel (v1 stuck in the queue, 8 Dec)
+    # Pablo, 9 Dec: fold-0 TTA of E10 (DINOv2 + SpaceNet, best epoch 24) and E11 (ResNet-34 input x2, epoch 22)
+    "tta_e10_e11": (
+        ("dinov2_vits14", 0, 24, "hotosm-roadseg-e10", "run/best.pt", "hotosm-roadseg-e10", "val_probs.npz"),
+        ("resnet34", 0, 22, "hotosm-roadseg-e11", "run/best.pt", "hotosm-roadseg-e11", "val_probs.npz"),
+    ),
+    # Pablo, 10 Dec: fold-0 TTA of E12 (DINOv3 ViT-L/16 SAT-493M, best epoch 14) for its V1 rule
+    "tta_e12": (
+        ("dinov3_vitl16_sat", 0, 14, "hotosm-roadseg-e12-b", "run/best.pt", "hotosm-roadseg-e12-b", "val_probs.npz"),
+    ),
+}
 TTA_KERNELS = {m: f"{OWNER}/hotosm-roadseg-{m.replace('_', '-')}" for m in TTA_MODES}
 TTA_CELLS = [
-    ("markdown", """# HOTOSM road segmentation: 8-way TTA ({mode})
+    (
+        "markdown",
+        """# HOTOSM road segmentation: 8-way TTA ({mode})
 
 No training. Loads the fold models' `best.pt` from the attached kernel outputs (each pinned to the version
 of the evaluated run), checks encoder / fold / epoch and that each checkpoint reproduces the validation
 probabilities its training run saved, then predicts validation (that fold) and test with 8-way dihedral
 TTA. Outputs: `tta/<encoder>_fold<k>_val_tta.npz` and `tta/<encoder>_test_tta.npz` (mean of 5 folds).
-Code: dataset `{src}`."""),
-    ("code", """MODE = "{mode}"
+Code: dataset `{src}`.""",
+    ),
+    (
+        "code",
+        """MODE = "{mode}"
 MODELS = {models}
 ENCODER = " ".join(m[0] for m in MODELS)  # read by the dependencies cell (timm >= 1.0.20 for DINOv3)
 WORKERS = 4
-BATCH_SIZE = 32"""),
-    CELLS[2], CELLS[3], CELLS[4],
-    ("code", """# Find each source kernel by an exact path component (hotosm-roadseg-dinov2 is a substring of
+BATCH_SIZE = 32""",
+    ),
+    CELLS[2],
+    CELLS[3],
+    CELLS[4],
+    (
+        "code",
+        """# Find each source kernel by an exact path component (hotosm-roadseg-dinov2 is a substring of
 # hotosm-roadseg-folds-dinov2), then run roadseg.tta with every model's expected encoder, fold and epoch.
 def source_root(slug):
     roots = sorted({p.split(f"/{slug}/")[0] + f"/{slug}" for p in glob.glob(f"{INPUT}/**/{slug}/**", recursive=True)})
@@ -643,7 +809,8 @@ run([sys.executable, "-m", "roadseg.tta", "--data-dir", DATA_DIR, "--test-csv", 
 print(f"TTA finished in {(time.time() - T0) / 3600:.2f} h")
 for f in sorted(os.listdir("/kaggle/working/tta")):
     print(f, f"{os.path.getsize('/kaggle/working/tta/' + f) / 2**20:.0f} MB")
-"""),
+""",
+    ),
 ]
 
 
@@ -669,17 +836,29 @@ def build(mode: str) -> dict:
         if kind == "code":
             cell.update(execution_count=None, outputs=[])
         cells.append(cell)
-    return {"cells": cells, "metadata": {"kernelspec": {"name": "python3", "display_name": "Python 3",
-                                                        "language": "python"},
-                                         "language_info": {"name": "python"}},
-            "nbformat": 4, "nbformat_minor": 5}
+    return {
+        "cells": cells,
+        "metadata": {
+            "kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"},
+            "language_info": {"name": "python"},
+        },
+        "nbformat": 4,
+        "nbformat_minor": 5,
+    }
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=sorted(MODES) + ["probs", "timing", "timing_dinov3", "timing_dinov2_large"] + sorted(FOLDS_MODES) + sorted(TTA_MODES)
-                    + ["spacenet_prep"], default="smoke",
-                    help="probs: no training, probabilities from the train kernel's best.pt")
+    ap.add_argument(
+        "--mode",
+        choices=sorted(MODES)
+        + ["probs", "timing", "timing_dinov3", "timing_dinov2_large"]
+        + sorted(FOLDS_MODES)
+        + sorted(TTA_MODES)
+        + ["spacenet_prep"],
+        default="smoke",
+        help="probs: no training, probabilities from the train kernel's best.pt",
+    )
     a = ap.parse_args()
     probs = a.mode == "probs"
     if probs:
@@ -687,11 +866,17 @@ def main():
     elif a.mode == "timing":
         out, code_file, kernel = os.path.join(HERE, "notebook_timing"), "hotosm_timing.ipynb", TIMING_KERNEL
     elif a.mode == "timing_dinov3":
-        out, code_file, kernel = (os.path.join(HERE, "notebook_timing_dinov3"), "hotosm_timing.ipynb",
-                                  TIMING_DINOV3_KERNEL)
+        out, code_file, kernel = (
+            os.path.join(HERE, "notebook_timing_dinov3"),
+            "hotosm_timing.ipynb",
+            TIMING_DINOV3_KERNEL,
+        )
     elif a.mode == "timing_dinov2_large":
-        out, code_file, kernel = (os.path.join(HERE, "notebook_timing_dinov2_large"), "hotosm_timing.ipynb",
-                                  TIMING_DINOV2_LARGE_KERNEL)
+        out, code_file, kernel = (
+            os.path.join(HERE, "notebook_timing_dinov2_large"),
+            "hotosm_timing.ipynb",
+            TIMING_DINOV2_LARGE_KERNEL,
+        )
     elif a.mode == "orient":
         out, code_file, kernel = os.path.join(HERE, "notebook_orient"), "hotosm_train.ipynb", ORIENT_KERNEL
     elif a.mode == "convnext":
@@ -719,11 +904,20 @@ def main():
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, code_file), "w") as f:
         json.dump(build(a.mode), f, indent=1)
-    meta = {"id": kernel, "title": kernel.split("/")[1],
-            "code_file": code_file, "language": "python", "kernel_type": "notebook",
-            "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": True,
-            "dataset_sources": DATASETS, "competition_sources": [],
-            "kernel_sources": [TRAIN_KERNEL] if probs else [PROBS_KERNEL] if a.mode in TIMING_CONFIGS else []}
+    meta = {
+        "id": kernel,
+        "title": kernel.split("/")[1],
+        "code_file": code_file,
+        "language": "python",
+        "kernel_type": "notebook",
+        "is_private": True,
+        "enable_gpu": True,
+        "enable_tpu": False,
+        "enable_internet": True,
+        "dataset_sources": DATASETS,
+        "competition_sources": [],
+        "kernel_sources": [TRAIN_KERNEL] if probs else [PROBS_KERNEL] if a.mode in TIMING_CONFIGS else [],
+    }
     if a.mode == "spacenet_prep":  # CPU only: no GPU quota; Internet for the S3 download
         meta["enable_gpu"] = False
         meta["dataset_sources"] = [SRC_DATASET]

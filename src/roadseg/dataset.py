@@ -1,4 +1,5 @@
 """Tile dataset: RGB image + 5 px band mask at 256 px (D5), with D6 augmentations and sampling."""
+
 from __future__ import annotations
 
 import os
@@ -40,6 +41,7 @@ def dihedral(arr: np.ndarray, k: int) -> np.ndarray:
 def dihedral_geometry(geom, k: int, size: int = TILE_SIZE):
     """The polyline transform matching `dihedral` on the mask array (tested against it)."""
     import shapely
+
     for _ in range(k % 4):  # np.rot90 counter-clockwise on the array: (x, y) -> (y, size - x)
         geom = shapely.transform(geom, lambda c: np.stack([c[:, 1], size - c[:, 0]], axis=1))
     if k >= 4:  # then a horizontal flip: x -> size - x
@@ -52,8 +54,14 @@ def inverse_dihedral(arr: np.ndarray, k: int) -> np.ndarray:
     return np.rot90(out, -(k % 4), axes=(0, 1))
 
 
-def colour_jitter(image: np.ndarray, rng: np.random.Generator, brightness: float = 0.2,
-                  contrast: float = 0.2, saturation: float = 0.2, hue_shift: float = 0.03) -> np.ndarray:
+def colour_jitter(
+    image: np.ndarray,
+    rng: np.random.Generator,
+    brightness: float = 0.2,
+    contrast: float = 0.2,
+    saturation: float = 0.2,
+    hue_shift: float = 0.03,
+) -> np.ndarray:
     """Random brightness / contrast / saturation and a small per-channel shift. Float [0, 1] out."""
     x = image.astype(np.float32) / 255.0
     x = x * rng.uniform(1 - brightness, 1 + brightness)
@@ -75,10 +83,19 @@ class TileDataset(Dataset):
     line_sigma > 0: E14, also yield `line` (1, H, W) float32 soft centre line (Gaussian of the distance, sigma px).
     """
 
-    def __init__(self, data_dir: str, ids: list[str], mpps: dict[str, float],
-                 labels: dict[str, str] | None = None, augment: bool = False,
-                 band_width: float = BAND_WIDTH_PX, seed: int = 0, cache_masks: bool = True,
-                 orientation_classes: int = 0, line_sigma: float = 0.0):
+    def __init__(
+        self,
+        data_dir: str,
+        ids: list[str],
+        mpps: dict[str, float],
+        labels: dict[str, str] | None = None,
+        augment: bool = False,
+        band_width: float = BAND_WIDTH_PX,
+        seed: int = 0,
+        cache_masks: bool = True,
+        orientation_classes: int = 0,
+        line_sigma: float = 0.0,
+    ):
         self.data_dir = data_dir
         self.ids = list(ids)
         self.mpps = mpps
@@ -125,21 +142,30 @@ class TileDataset(Dataset):
             if line is not None:
                 line = dihedral(line, k)
             image = colour_jitter(image, rng)
-        out = {"image": torch.from_numpy(normalise(np.ascontiguousarray(image))),
-               "id": tile_id, "mpp": float(self.mpps[tile_id])}
+        out = {
+            "image": torch.from_numpy(normalise(np.ascontiguousarray(image))),
+            "id": tile_id,
+            "mpp": float(self.mpps[tile_id]),
+        }
         if mask is not None:
             out["mask"] = torch.from_numpy(np.ascontiguousarray(mask, dtype=np.float32)[None])
             if line is not None:
                 out["line"] = torch.from_numpy(np.ascontiguousarray(line, dtype=np.float32)[None])
             if self.orientation_classes:
                 geom = dihedral_geometry(parse_wkt(self.labels[tile_id]), k)
-                out["orient"] = torch.from_numpy(orientation_map(geom, self.band_width, TILE_SIZE,
-                                                                 self.orientation_classes))
+                out["orient"] = torch.from_numpy(
+                    orientation_map(geom, self.band_width, TILE_SIZE, self.orientation_classes)
+                )
         return out
 
 
-def city_sampler(ids: list[str], mpps: dict[str, float], num_samples: int | None = None,
-                 weights: dict[str, float] | None = CITY_SAMPLING_WEIGHT, seed: int = 0) -> WeightedRandomSampler:
+def city_sampler(
+    ids: list[str],
+    mpps: dict[str, float],
+    num_samples: int | None = None,
+    weights: dict[str, float] | None = CITY_SAMPLING_WEIGHT,
+    seed: int = 0,
+) -> WeightedRandomSampler:
     """D6: sample tiles with replacement, weighted by city. weights=None: uniform (E15, D6 off)."""
     w = torch.tensor([1.0 if weights is None else weights[city_of(mpps[i])] for i in ids], dtype=torch.double)
     g = torch.Generator().manual_seed(seed)
@@ -152,8 +178,16 @@ class MixedBatchSampler(torch.utils.data.Sampler):
     (our city-weighted sampler, which must yield num_batches * (batch_size - extra_per_batch) indices).
     The number of batches per epoch is fixed, so the total number of iterations matches a run without extras."""
 
-    def __init__(self, main_sampler, main_size: int, extra_size: int, batch_size: int, extra_per_batch: int,
-                 num_batches: int, seed: int = 0):
+    def __init__(
+        self,
+        main_sampler,
+        main_size: int,
+        extra_size: int,
+        batch_size: int,
+        extra_per_batch: int,
+        num_batches: int,
+        seed: int = 0,
+    ):
         if not 0 < extra_per_batch < batch_size:
             raise ValueError("extra_per_batch must be between 1 and batch_size - 1")
         self.main_sampler, self.main_size, self.extra_size = main_sampler, main_size, extra_size
@@ -170,4 +204,4 @@ class MixedBatchSampler(torch.utils.data.Sampler):
             raise ValueError("main sampler yields too few indices for the requested batches")
         for b in range(self.num_batches):
             extra = torch.randint(0, self.extra_size, (self.extra_per_batch,), generator=self.generator)
-            yield main[b * n_main:(b + 1) * n_main] + [self.main_size + int(e) for e in extra]
+            yield main[b * n_main : (b + 1) * n_main] + [self.main_size + int(e) for e in extra]

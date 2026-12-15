@@ -11,6 +11,7 @@ scored on the held-out fold (no leakage), as in E13.
 Rule (fixed before running): adopted if nested OOF V1 beats the base (max < 0.4 rule, thr 0.15) by >= 0.003.
 V1: a tile with empty truth and empty prediction scores 1 in APLS and TOPO (APPROXIMATE APLS / TOPO).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -57,8 +58,16 @@ def _tile(args):
                 key = g.wkb
                 if key not in seen:
                     c = tile_counts(g, truth, mpp)
-                    seen[key] = (c.pred_in, c.pred_len, c.true_in, c.true_len,
-                                 apls_tile(g, truth, mpp), topo_tile(g, truth, mpp), g.is_empty, g.length * mpp)
+                    seen[key] = (
+                        c.pred_in,
+                        c.pred_len,
+                        c.true_in,
+                        c.true_len,
+                        apls_tile(g, truth, mpp),
+                        topo_tile(g, truth, mpp),
+                        g.is_empty,
+                        g.length * mpp,
+                    )
                 out[(thr, gap, L)] = seen[key]
     return float(prob.max()), out
 
@@ -145,8 +154,19 @@ def main(argv=None):
         table[n, 0] = sc.v1(*arr, all_idx)
         for k in range(5):
             table[n, 1 + k] = sc.v1(*arr, np.flatnonzero(folds != k))  # training folds of outer fold k
-    grid = pd.DataFrame([{"threshold": c[0], "pmax": c[1], "min_comp_m": c[2], "min_len_m": c[3], "gap_px": c[4][0],
-                          "gap_prob": c[4][1]} for c in configs])
+    grid = pd.DataFrame(
+        [
+            {
+                "threshold": c[0],
+                "pmax": c[1],
+                "min_comp_m": c[2],
+                "min_len_m": c[3],
+                "gap_px": c[4][0],
+                "gap_prob": c[4][1],
+            }
+            for c in configs
+        ]
+    )
     grid["v1_oof"] = table[:, 0]
     for k in range(5):
         grid[f"v1_train_excl_fold{k}"] = table[:, 1 + k]
@@ -158,8 +178,13 @@ def main(argv=None):
     for k in range(5):
         n = int(np.argmax(table[:, 1 + k]))
         cfg = configs[n]
-        chosen.append({"fold": k, **grid.iloc[n][["threshold", "pmax", "min_comp_m", "min_len_m", "gap_px",
-                                                  "gap_prob"]].to_dict(), "train_v1": float(table[n, 1 + k])})
+        chosen.append(
+            {
+                "fold": k,
+                **grid.iloc[n][["threshold", "pmax", "min_comp_m", "min_len_m", "gap_px", "gap_prob"]].to_dict(),
+                "train_v1": float(table[n, 1 + k]),
+            }
+        )
         arr = arrays(tiles, pmax, cfg)
         te = fold_idx[k]
         for dst, src in zip((pin, plen, tin, apls, topo, pempty), arr):
@@ -167,8 +192,14 @@ def main(argv=None):
     nested = sc.v1(pin, plen, tin, apls, topo, pempty, all_idx)
     base = sc.v1(*arrays(tiles, pmax, BASE), all_idx)
     best = grid.iloc[int(np.argmax(table[:, 0]))]
-    report = {"base_v1": base, "nested_v1": nested, "gain": nested - base, "adopted": bool(nested - base >= 0.003),
-              "chosen_per_fold": chosen, "best_on_full_oof_optimistic": best.to_dict()}
+    report = {
+        "base_v1": base,
+        "nested_v1": nested,
+        "gain": nested - base,
+        "adopted": bool(nested - base >= 0.003),
+        "chosen_per_fold": chosen,
+        "best_on_full_oof_optimistic": best.to_dict(),
+    }
     with open(os.path.join(a.out_dir, "report.json"), "w") as f:
         json.dump(report, f, indent=1, default=float)
     print(json.dumps(report, indent=1, default=float))

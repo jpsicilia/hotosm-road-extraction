@@ -13,6 +13,7 @@ encoder's models), float16 compressed, the same format as `--save-probs`.
 CLI: python -m roadseg.tta --data-dir DIR --test-csv Test.csv --out OUT \
         --model resnet34:0:22:/path/best.pt:/path/val_probs.npz [--model ...]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -50,21 +51,35 @@ class ModelSpec:
 def load_checked(spec: ModelSpec) -> tuple[torch.nn.Module, dict]:
     """Model from the checkpoint; raises if encoder, fold or epoch differ from the spec."""
     ck = torch.load(spec.checkpoint, map_location="cpu", weights_only=True)
-    found = {"encoder": ck.get("encoder") or "resnet34",  # E04's checkpoint predates the field: resnet34
-             "fold": ck.get("fold"), "epoch": ck.get("epoch")}
+    found = {
+        "encoder": ck.get("encoder") or "resnet34",  # E04's checkpoint predates the field: resnet34
+        "fold": ck.get("fold"),
+        "epoch": ck.get("epoch"),
+    }
     expected = {"encoder": spec.encoder, "fold": spec.fold, "epoch": spec.epoch}
     if found != expected:
         raise ValueError(f"{spec.checkpoint}: checkpoint is {found}, expected {expected}")
-    model = build_model(pretrained=False, encoder=found["encoder"], vit_input=ck.get("vit_input") or 448,
-                        orientation_classes=ck.get("orientation_classes", 0), input_scale=ck.get("input_scale", 1),
-                        line_head=ck.get("line_head", False), line_mix=ck.get("line_mix", 0.5))
+    model = build_model(
+        pretrained=False,
+        encoder=found["encoder"],
+        vit_input=ck.get("vit_input") or 448,
+        orientation_classes=ck.get("orientation_classes", 0),
+        input_scale=ck.get("input_scale", 1),
+        line_head=ck.get("line_head", False),
+        line_mix=ck.get("line_mix", 0.5),
+    )
     model.load_state_dict(ck["model"])
     return model, found
 
 
 def _probs(model, data_dir, ids, mpps, device, tta, batch_size, workers) -> np.ndarray:
-    loader = DataLoader(TileDataset(data_dir, list(ids), mpps, labels=None), batch_size=batch_size,
-                        shuffle=False, num_workers=workers, pin_memory=device.startswith("cuda"))
+    loader = DataLoader(
+        TileDataset(data_dir, list(ids), mpps, labels=None),
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=workers,
+        pin_memory=device.startswith("cuda"),
+    )
     out = [p for _, _, p in predict_probs(model, loader, device, tta=tta)]
     return np.concatenate(out) if out else np.zeros((0, 256, 256), np.float16)
 
@@ -104,29 +119,33 @@ def main(argv=None):
         model.to(device)
         val_ids, val_mpp_list, saved = load_probs(spec.saved_val)
         val_mpps = dict(zip(val_ids, val_mpp_list))
-        check = check_against_saved(model, a.data_dir, val_ids, val_mpps, saved, a.check_tiles, device,
-                                    a.batch_size, a.workers)
-        print(f"CHECKPOINT {spec.encoder} fold {spec.fold}: {found} | {spec.checkpoint} | "
-              f"{len(val_ids)} val tiles | check vs saved {check}", flush=True)
+        check = check_against_saved(
+            model, a.data_dir, val_ids, val_mpps, saved, a.check_tiles, device, a.batch_size, a.workers
+        )
+        print(
+            f"CHECKPOINT {spec.encoder} fold {spec.fold}: {found} | {spec.checkpoint} | "
+            f"{len(val_ids)} val tiles | check vs saved {check}",
+            flush=True,
+        )
         if check["mean_abs"] > CHECK_MEAN_ABS:
             raise ValueError(f"{spec.checkpoint} does not reproduce {spec.saved_val}: {check}")
         del saved
         val = _probs(model, a.data_dir, val_ids, val_mpps, device, tta, a.batch_size, a.workers)
-        save_probs(os.path.join(a.out, f"{spec.encoder}_fold{spec.fold}_val_tta.npz"), val_ids, val_mpp_list,
-                   list(val))
+        save_probs(os.path.join(a.out, f"{spec.encoder}_fold{spec.fold}_val_tta.npz"), val_ids, val_mpp_list, list(val))
         del val
         p_test = _probs(model, a.data_dir, test_ids, test_mpps, device, tta, a.batch_size, a.workers)
         if spec.encoder not in sums:
             sums[spec.encoder] = np.zeros(p_test.shape, np.float32)
             counts[spec.encoder] = 0
         for start in range(0, len(p_test), 256):
-            sums[spec.encoder][start:start + 256] += p_test[start:start + 256].astype(np.float32)
+            sums[spec.encoder][start : start + 256] += p_test[start : start + 256].astype(np.float32)
         counts[spec.encoder] += 1
         del p_test, model
         if device == "cuda":
             torch.cuda.empty_cache()
-        report.append({"encoder": spec.encoder, "fold": spec.fold, "epoch": spec.epoch, **check,
-                       "seconds": time.time() - t0})
+        report.append(
+            {"encoder": spec.encoder, "fold": spec.fold, "epoch": spec.epoch, **check, "seconds": time.time() - t0}
+        )
         print(f"MODEL DONE {spec.encoder} fold {spec.fold} in {time.time() - t0:.0f} s", flush=True)
     for enc, acc in sums.items():
         acc /= counts[enc]

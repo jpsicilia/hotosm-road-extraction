@@ -19,6 +19,7 @@ def test_band_is_symmetric_under_reflection():
 
 def test_distance_map_matches_shapely():
     import shapely
+
     gt = parse_wkt("MULTILINESTRING ((10 10, 100 50), (30 200, 220 190))")
     d = distance_map(gt)
     for r, c in [(0, 0), (40, 70), (199, 100), (255, 255)]:
