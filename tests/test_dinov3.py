@@ -34,7 +34,8 @@ def test_vit_branch_gets_sat_normalisation_and_stem_keeps_imagenet(model):
             model(x)
     finally:
         del model.encoder.forward_intermediates
-        h1.remove(); h2.remove()
+        h1.remove()
+        h2.remove()
     expected = (raw - torch.tensor(DINOV3_SAT_MEAN).view(1, 3, 1, 1)) / torch.tensor(DINOV3_SAT_STD).view(1, 3, 1, 1)
     assert torch.allclose(vit_in[0], expected, atol=1e-5)
     assert torch.equal(stem_in[0], x)

@@ -138,7 +138,10 @@ def main(argv=None):
     ids, mpps, probs = load_probs(a.probs)
     pos = {t: k for k, t in enumerate(ids)}
     labels, _ = load_truths(a.train_csv)
-    floats = lambda s: [float(x) for x in s.split(",")]
+
+    def floats(s):
+        return [float(x) for x in s.split(",")]
+
     gaps = [tuple(float(v) for v in g.split(":")) for g in a.gaps.split(",")]
     configs = {(t, 0.6, (0.0, 0.0), 0.0, 0) for t in floats(a.base_thresholds)}
     if a.one_factor:  # the base plus one option changed at a time (simplify, gap, min length, no-data)

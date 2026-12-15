@@ -97,7 +97,10 @@ def score(rows, mpps, gt_empty, convention: str) -> dict:
             a = t = (1.0 if convention == "V1" else None)
         apls.setdefault(c, []).append(a)
         topo.setdefault(c, []).append(t)
-    mean = lambda v: float(np.mean([x for x in v if x is not None])) if any(x is not None for x in v) else 0.0
+
+    def mean(v):
+        return float(np.mean([x for x in v if x is not None])) if any(x is not None for x in v) else 0.0
+
     f1 = {c: v.f1 for c, v in per_city.items()}
     comb = {c: combined_score(f1[c], mean(apls[c]), mean(topo[c])) for c in f1}
     all_counts = LengthCounts()

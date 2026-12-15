@@ -75,7 +75,7 @@ class Scorer:
     def v1(self, pin, plen, tin, apls, topo, pempty, idx):
         a = np.where(self.gt_empty & pempty, 1.0, apls)
         t = np.where(self.gt_empty & pempty, 1.0, topo)
-        comb, f1 = {}, {}
+        comb = {}
         sel = np.zeros(len(pin), bool)
         sel[idx] = True
         for c, ci in self.city_idx.items():
@@ -152,9 +152,7 @@ def main(argv=None):
         grid[f"v1_train_excl_fold{k}"] = table[:, 1 + k]
     grid.to_csv(os.path.join(a.out_dir, "grid.csv"), index=False)
     # Nested: per outer fold, choose on its training folds, apply to the held-out fold.
-    cols = [None] * 6
     chosen = []
-    parts = [np.zeros(len(ids)) for _ in range(5)]
     pin, plen, tin, apls, topo, pempty = (np.zeros(len(ids)) for _ in range(6))
     pempty = pempty.astype(bool)
     for k in range(5):

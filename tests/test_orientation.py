@@ -3,7 +3,6 @@ import numpy as np
 import pytest
 import torch
 from PIL import Image
-from torch.utils.data import DataLoader
 
 from roadseg.dataset import TileDataset, dihedral, dihedral_geometry
 from roadseg.geometry import ORIENT_IGNORE, band_mask, orientation_map, parse_wkt

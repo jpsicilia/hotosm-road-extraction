@@ -239,7 +239,6 @@ def test_first_validation_waits_for_epoch_4_by_default():
     assert eval_epoch_list(3, 2, 4) == [3]  # short runs still validate their last epoch
     assert eval_epoch_list(30, 1, 4) == list(range(4, 31))
     import argparse
-    import roadseg.train as t
     captured = {}
     real_parse = argparse.ArgumentParser.parse_args
     def grab(self, argv=None, ns=None):

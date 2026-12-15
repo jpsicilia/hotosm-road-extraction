@@ -102,7 +102,6 @@ def main(argv=None):
         return sc.v1(*arr({c: cfg}, sel), sel) if len(sel) else 0.0
 
     all_idx = np.arange(len(ids))
-    chosen = {}
     nested_cfg_per_fold = {}
     for k in range(5):
         tr = np.flatnonzero(folds != k)

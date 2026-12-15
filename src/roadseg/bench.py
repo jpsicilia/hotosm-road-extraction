@@ -16,7 +16,6 @@ import json
 import math
 import time
 
-import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
@@ -195,7 +194,7 @@ def main(argv=None):
                 break
             except torch.cuda.OutOfMemoryError as e:
                 r = {"error": f"OOM at batch {bs}: {e}"[:200]}
-                model = None
+                model = None  # noqa: F841 - drops the last reference, so empty_cache() can free the GPU memory
                 if device == "cuda":
                     torch.cuda.empty_cache()
         if device == "cuda":

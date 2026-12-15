@@ -54,5 +54,5 @@ def test_dinov3_r34_branch_shapes_and_line_head():
     assert base.cnn_branch is None  # E12 checkpoints keep their keys
     lh = build_model(pretrained=False, encoder="dinov3_vitl16_sat", vit_input=256, line_head=True).eval()
     with torch.no_grad():
-        b, l = lh(torch.randn(1, 3, 256, 256), with_line=True)
-    assert b.shape == l.shape == (1, 1, 256, 256)
+        band, line = lh(torch.randn(1, 3, 256, 256), with_line=True)
+    assert band.shape == line.shape == (1, 1, 256, 256)
