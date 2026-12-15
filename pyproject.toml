@@ -1,3 +1,29 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "roadseg"
+version = "1.0.0"
+description = "Road centreline extraction from aerial imagery (HOTOSM African Highway Segmentation, Zindi 2026)"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "José Pablo Pérez Cicilia" }]
+requires-python = "==3.13.*"
+dynamic = ["dependencies"]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff==0.17.7", "pre-commit"]
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }  # one list of versions for pip, the package and CI
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
 [tool.ruff]
 line-length = 120
 

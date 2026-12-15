@@ -184,8 +184,8 @@ The data is the competition data, not included here. Place `Train.csv`, `Test.cs
 in `data/zindi/`.
 
 ```bash
-python3.13 -m venv .venv && .venv/bin/pip install -r requirements.txt   # versions recorded on Kaggle
-.venv/bin/python -m pytest tests            # 136 tests, CPU only (12 need the competition data and are skipped without it)
+python3.13 -m venv .venv && make install    # the package and the versions recorded on Kaggle
+make test                                   # 136 tests, CPU only (12 need the competition data and are skipped without it)
 
 # Train mosaics (CV groups) and EDA
 .venv/bin/python scripts/adjacency.py --train data/zindi/Train.csv --test data/zindi/Test.csv --out data/derived
@@ -266,6 +266,7 @@ scripts/          main pipeline: EDA, mosaics, offline tuning, ensembles, diagno
   experiments/      one-off scripts for single experiments (E01, E13, joint and per-city tuning,
                     mosaic vectorisation, edge mosaics, label overlays)
 tests/            pytest suite (CPU)
+Makefile          install, lint, format, test: the commands CI runs
 kaggle/           notebook generator and code upload script (notebooks are generated, not versioned)
   checks/           DINOv3 download check (no token, gating or licence acceptance)
 docs/EXPERIMENTS.md   full experiment log

@@ -3,6 +3,7 @@
 __pycache__/
 .pytest_cache/
 build/
+*.egg-info/
 
 # Competition data, derived data and run outputs (never committed), except the validation folds (IDs only)
 /data/*

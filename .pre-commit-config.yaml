@@ -1,6 +1,6 @@
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.7  # keep in step with .github/workflows/tests.yml and AGENTS.md
+    rev: v0.17.7  # keep in step with pyproject.toml and .github/workflows/tests.yml
     hooks:
       - id: ruff-check
         args: [--fix]

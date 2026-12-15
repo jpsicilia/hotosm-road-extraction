@@ -17,6 +17,3 @@ pillow
 shapely>=2
 pandas
 networkx
-
-# Not used on Kaggle
-pytest

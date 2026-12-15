@@ -25,19 +25,15 @@ Kaggle and says which ones are unverified. The development machine has no CUDA: 
 CPU analysis.
 
 ```bash
-# Install
 python3.13 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-.venv/bin/pip install pre-commit ruff==0.17.7      # development tools
+make install                                       # the package in editable mode, with the development tools
 .venv/bin/pre-commit install                       # optional: run the hooks on every commit
 
-# Tests: all (2-3 minutes on CPU), then a single one
-.venv/bin/python -m pytest tests
-.venv/bin/python -m pytest tests/test_vectorize.py::test_round_trip_synthetic_lines
+make test                                          # all the tests (2-3 minutes on CPU)
+make test-one TEST=tests/test_vectorize.py::test_round_trip_synthetic_lines
 
-# Lint and format
-.venv/bin/ruff check .
-.venv/bin/ruff format .
+make lint                                          # what CI checks
+make format                                        # fix and format
 .venv/bin/pre-commit run --all-files               # ruff, codespell and nbstripout
 ```
 
@@ -148,7 +144,7 @@ Outside the package:
 - [Conventional Commits](https://www.conventionalcommits.org): `feat:`, `fix:`, `docs:`, `test:`, `ci:`, `chore:`,
   `style:`. One logical change per commit, with formatting-only changes in their own `style:` commit.
 - Commits written with an assistant end with its `Co-Authored-By:` trailer.
-- Run the tests and `ruff check .` before committing. Commit or push only when asked.
+- Run `make test` and `make lint` before committing. Commit or push only when asked.
 
 ## Responsibility
 
