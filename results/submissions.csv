@@ -1,0 +1,15 @@
+number,zindi_id,file,content,public_score,private_score
+1,,E00,Official starter,0.18739,
+2,,smoke,"ResNet-34 U-Net, short smoke run",0.44037,
+3,,E04,"ResNet-34 U-Net fold 0, thr 0.20",0.49445,
+4,,e04_t005,"ResNet-34 U-Net fold 0, thr 0.05",0.50451,
+5,1j3bUHNh,e08_t005,"E04 + E07 (ResNet + ConvNeXt, fold 0), thr 0.05",0.51964,
+6,XFbX2ZAg,e08_t025,"E04 + E07 (ResNet + ConvNeXt, fold 0), thr 0.25 (the local optimum)",0.51636,
+7,Z6vxk3Cu,sub_b,"ResNet 5f + ConvNeXt 5f + DINOv2 fold 0, thr 0.05",0.53626,
+8,ReqaLbLa,sub_a,"ResNet 5f + ConvNeXt 5f, thr 0.05",0.53134,
+9,Qcp53Gmo,sub_c,"ResNet 5f + ConvNeXt 5f + DINOv2 5f (trio), thr 0.05",0.53595,
+10,3emipNeM,sub_f,"Trio + 8-way TTA, thr 0.10",0.55397,
+11,X7xxZxbK,sub_g,"Trio + TTA, thr 0.15",0.55420,
+12,MoCeNo1V,sub_h,"Trio + TTA + E10 and E11 fold 0 (TTA), thr 0.175",0.55500,
+13,tghXDpfX,sub_i,"sub_h + ""empty if max probability < 0.4"", thr 0.15",0.56038,
+14,,,Final submission (best public score); its exact file is not recorded,0.56726,0.53698

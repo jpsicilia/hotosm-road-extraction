@@ -16,7 +16,7 @@ the result and the decision (including the many experiments that failed), is in
 | --- | --- |
 | Private leaderboard (final) | **0.53698**, rank **186** |
 | Public leaderboard (same submission) | 0.56726 |
-| Submissions made | 14 (all listed in [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md#5-submissions)) |
+| Submissions made | 14 (all listed in [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md#5-submissions) and [`results/submissions.csv`](results/submissions.csv)) |
 
 The ranking is subject to Zindi's review until 3 January 2027.
 
@@ -185,7 +185,7 @@ in `data/zindi/`.
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements.txt "timm>=1.0.20"
-.venv/bin/python -m pytest tests            # 134 tests, CPU only
+.venv/bin/python -m pytest tests            # 136 tests, CPU only (12 need the competition data and are skipped without it)
 
 # Train mosaics (CV groups) and EDA
 .venv/bin/python scripts/adjacency.py --train data/zindi/Train.csv --test data/zindi/Test.csv --out data/derived
@@ -243,7 +243,7 @@ Offline, on CPU, from the saved probabilities:
 
 Seeds are fixed (`--seed 42`). Note that the fold assignment depends on the scikit-learn version. The Kaggle
 image used here gives validation folds of 1,470 / 1,370 / 1,355 / 1,589 / 1,462 tiles, and the fold kernels
-assert that partition before training.
+assert that partition before training. The partition itself is in [`data/splits/folds.csv`](data/splits/README.md).
 
 ## Repository layout
 
@@ -269,6 +269,8 @@ tests/            pytest suite (CPU)
 kaggle/           notebook generator and code upload script (notebooks are generated, not versioned)
   checks/           DINOv3 download check (no token, gating or licence acceptance)
 docs/EXPERIMENTS.md   full experiment log
+data/splits/      validation fold of every training tile (IDs only)
+results/          the 14 submissions and their scores
 ```
 
 ## Licences and attribution

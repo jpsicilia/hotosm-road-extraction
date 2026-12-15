@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from conftest import MOSAIC_CSV, require
+from conftest import FOLDS_CSV, MOSAIC_CSV, require
 from roadseg.cv import N_FOLDS, load_folds, split
 
 
@@ -43,3 +43,12 @@ def test_folds_are_balanced_and_stratified(folds):
 def test_deterministic():
     a, b = load_folds(require(MOSAIC_CSV)), load_folds(MOSAIC_CSV)
     assert a.equals(b)
+
+
+def test_versioned_folds_are_the_kaggle_partition():
+    """data/splits/folds.csv must be the partition every result was computed on, whatever scikit-learn is installed."""
+    saved = pd.read_csv(FOLDS_CSV)
+    assert list(saved.columns) == ["ID", "city", "mosaic", "fold"]
+    assert saved["ID"].is_unique
+    assert saved["fold"].value_counts().sort_index().tolist() == [1470, 1370, 1355, 1589, 1462]
+    assert (saved.dropna(subset=["mosaic"]).groupby("mosaic")["fold"].nunique() == 1).all()

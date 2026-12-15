@@ -4,8 +4,9 @@ __pycache__/
 .pytest_cache/
 build/
 
-# Competition data, derived data and run outputs (never committed)
-data/
+# Competition data, derived data and run outputs (never committed), except the validation folds (IDs only)
+/data/*
+!/data/splits/
 outputs/
 *.zip
 *.npz
