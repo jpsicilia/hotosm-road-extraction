@@ -248,7 +248,8 @@ make submission        # CPU, about 1 minute; the same as CONFIG=configs/sub_i.y
 ```
 
 This averages the saved test probabilities, applies the threshold and the empty-tile rule, writes
-`outputs/reproduced/sub_i/submission.csv` and checks its SHA-256. [`configs/sub_i.yaml`](configs/sub_i.yaml) describes
+`outputs/reproduced/sub_i/submission.csv` and checks its SHA-256. The byte-for-byte match is verified with Python 3.13,
+the version of the Kaggle image, and the versions in `requirements.txt`. [`configs/sub_i.yaml`](configs/sub_i.yaml) describes
 submission 13 (public 0.56038), the best one whose content is recorded. The file of the final submission (number 14) is
 not recorded, so this does not rebuild it.
 

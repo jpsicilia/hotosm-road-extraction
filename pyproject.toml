@@ -9,7 +9,7 @@ description = "Road centreline extraction from aerial imagery (HOTOSM African Hi
 readme = "README.md"
 license = "MIT"
 authors = [{ name = "José Pablo Pérez Cicilia" }]
-requires-python = "==3.13.*"
+requires-python = ">=3.11"
 dynamic = ["dependencies"]
 
 [project.optional-dependencies]
