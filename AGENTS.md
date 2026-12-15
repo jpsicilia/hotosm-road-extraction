@@ -20,13 +20,14 @@ record of decisions, experiments and submissions.
 
 ## Environment and commands
 
-Python 3.14 in `.venv/` (the version CI uses). The development machine has no CUDA: local work is code, tests and
+Python 3.13 in `.venv/`, the version of the Kaggle image and of CI. `requirements.txt` pins the versions recorded on
+Kaggle and says which ones are unverified. The development machine has no CUDA: local work is code, tests and
 CPU analysis.
 
 ```bash
 # Install
-python -m venv .venv
-.venv/bin/pip install -r requirements.txt "timm>=1.0.20"
+python3.13 -m venv .venv
+.venv/bin/pip install -r requirements.txt
 .venv/bin/pip install pre-commit ruff==0.17.7      # development tools
 .venv/bin/pre-commit install                       # optional: run the hooks on every commit
 

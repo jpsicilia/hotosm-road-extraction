@@ -1,11 +1,22 @@
+# Python 3.13. Pinned versions are the ones recorded on Kaggle, where every model was trained.
+
+# Printed by the fold kernels (torch and torchvision by every training and TTA kernel)
+torch==2.11.0
+torchvision==0.26.0
+# The fold partition depends on this version (see data/splits/README.md)
+scikit-learn==1.6.1
+# Pinned by the install cell of the Kaggle notebooks
+segmentation-models-pytorch==0.6.0
+# Recorded by the DINOv3 timing (8 Dec) and download check (10 Dec) sessions; unverified for the fold kernels
+timm==1.0.30
+
+# Unverified: no Kaggle log records the version of these, so they are not pinned
 numpy
 scipy
 pillow
 shapely>=2
 pandas
-scikit-learn
-torch
-torchvision
-segmentation-models-pytorch
-pytest
 networkx
+
+# Not used on Kaggle
+pytest

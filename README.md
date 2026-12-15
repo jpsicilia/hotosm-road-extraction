@@ -184,7 +184,7 @@ The data is the competition data, not included here. Place `Train.csv`, `Test.cs
 in `data/zindi/`.
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -r requirements.txt "timm>=1.0.20"
+python3.13 -m venv .venv && .venv/bin/pip install -r requirements.txt   # versions recorded on Kaggle
 .venv/bin/python -m pytest tests            # 136 tests, CPU only (12 need the competition data and are skipped without it)
 
 # Train mosaics (CV groups) and EDA

@@ -17,7 +17,8 @@ training tile (7,246), with identifiers only: no imagery and no labels.
 2. `roadseg.cv.load_folds` split the tiles with `StratifiedGroupKFold` (5 folds, shuffled, seed 42), with the mosaics as
    groups and stratified by city. A tile without a mosaic is its own group.
 
-**The result depends on the scikit-learn version.** Versions 1.6.1 and 1.7.2 reproduce this partition; 1.9.1 gives a
+**The result depends on the scikit-learn version.** Version 1.6.1, the one the Kaggle fold
+kernels logged and `requirements.txt` pins, reproduces this partition, and so does 1.7.2; 1.9.1 gives a
 different one (1449/1449/1449/1450/1449). This file was generated with 1.7.2 and checked against the validation IDs
 saved by the training and test-time augmentation runs on Kaggle: they all match. To compare with the results of this
 repository, read this file instead of recomputing the folds.
