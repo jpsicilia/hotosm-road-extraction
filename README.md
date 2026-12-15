@@ -41,6 +41,22 @@ leak-free pipeline, a validated local metric and an honest record of what worked
 
 ## Approach
 
+```mermaid
+flowchart LR
+    tile["RGB tile<br/>256 × 256 px"] --> tta["8-way TTA"]
+    tta --> r["ResNet-34 U-Net<br/>5 folds"]
+    tta --> c["ConvNeXt-S U-Net<br/>5 folds"]
+    tta --> d["DINOv2 ViT-S/14<br/>448 px, 5 folds"]
+    r --> mean["Mean probability map<br/>equal weights"]
+    c --> mean
+    d --> mean
+    mean --> rule{"max probability<br/>below 0.4?"}
+    rule -- yes --> empty["MULTILINESTRING EMPTY"]
+    rule -- no --> thr["Threshold 0.15"]
+    thr --> skel["Skeleton +<br/>sub-pixel centring"]
+    skel --> lines["MULTILINESTRING"]
+```
+
 1. **EDA** (`scripts/eda_csv.py`).
    - `metres_per_pixel` identifies the city: the test set is 92 % Freetown.
    - The starter's 128 px round trip shifts lines by ~0.6 px, which matters with a 3.4 px buffer.
