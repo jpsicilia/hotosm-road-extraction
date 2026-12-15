@@ -1,5 +1,7 @@
 # Road centreline extraction from aerial imagery — HOTOSM African Highway Segmentation (Zindi, 2026)
 
+[![tests](https://github.com/jpsicilia/hotosm-road-extraction/actions/workflows/tests.yml/badge.svg)](https://github.com/jpsicilia/hotosm-road-extraction/actions/workflows/tests.yml)
+
 My solution to the [HOTOSM African Highway Segmentation](https://zindi.world/competitions/hotosm-african-highway-segmentation)
 challenge on Zindi: given a 256 × 256 px aerial tile (≈ 0.3 m/px) from Freetown, Nairobi or Stellenbosch,
 predict the road **centrelines** as vector polylines.
@@ -291,6 +293,21 @@ docs/EXPERIMENTS.md   full experiment log
     verified to download without a token: see `kaggle/checks/dinov3_download_check.ipynb`.
 - **External data:** SpaceNet 3 Roads (Khartoum, Shanghai, Las Vegas), CC BY-SA 4.0, used in E10 only (not in the
   final submissions).
+
+## How to cite
+
+```bibtex
+@software{perez_cicilia_2026_hotosm_road_extraction,
+  author  = {Pérez Cicilia, José Pablo},
+  title   = {Road centreline extraction from aerial imagery: {HOTOSM} {African} {Highway} {Segmentation} ({Zindi}, 2026)},
+  year    = {2026},
+  version = {1.0.0},
+  license = {MIT},
+  url     = {https://github.com/jpsicilia/hotosm-road-extraction}
+}
+```
+
+The same metadata is in [`CITATION.cff`](CITATION.cff); GitHub's "Cite this repository" button reads it.
 
 ## Acknowledgements
 
