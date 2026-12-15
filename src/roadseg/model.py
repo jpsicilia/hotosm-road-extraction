@@ -5,7 +5,7 @@
 - "dinov2_vits14" (allowed by D7 since 3 Dec, once declared on the forum): DINOv2 ViT-S/14 encoder with a light conv
   decoder. Weights: timm `vit_small_patch14_dinov2.lvd142m` (Hugging Face repo
   `timm/vit_small_patch14_dinov2.lvd142m`, a conversion of Meta's facebook/dinov2-small), licence
-  tagged apache-2.0 in timm's metadata. Must be declared on the forum before any run (CLAUDE.md).
+  tagged apache-2.0 in timm's metadata. Must be declared on the forum before any run (AGENTS.md).
 - "convnext_small" (approved in D7 and declared on the forum, 6 Dec): smp U-Net with timm
   ConvNeXt-Small (V1) at native 256 px;
   weights `convnext_small.fb_in22k_ft_in1k` (ImageNet-22k pretrain, ImageNet-1k fine-tune, Meta).

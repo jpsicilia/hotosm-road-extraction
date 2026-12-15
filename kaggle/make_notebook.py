@@ -54,7 +54,7 @@ MODES = {
     "e11": {**_BASE, "EPOCHS": 30, "MAX_HOURS": 2.0, "EVAL_EVERY": 2, "NO_TOPOLOGY": True, "INPUT_SCALE": 2},
 }
 MODES["e12_b"] = MODES["e12"]  # E12 relaunched unchanged in its own kernel
-# E14 / E15 (Pablo, 10 Dec; criteria in CLAUDE.md): ResNet-34 fold 0 as E04 with the new validation (as E11 without the
+# E14 / E15 (Pablo, 10 Dec; criteria in docs/EXPERIMENTS.md): ResNet-34 fold 0 as E04 with the new validation (as E11 without the
 # input scale). E14: second head for a soft centre line (sigma 1 px), inference on the 0.5 / 0.5 mix of the two maps.
 # E15: D6 city sampling weights off (uniform sampling; Freetown is 92 % of test).
 MODES["e14"] = {**_BASE, "EPOCHS": 30, "MAX_HOURS": 2.0, "EVAL_EVERY": 2, "NO_TOPOLOGY": True, "LINE_WEIGHT": 1.0}

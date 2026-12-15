@@ -1,10 +1,10 @@
-"""Project-wide constants. See CLAUDE.md for the decisions (D2, D5, D6) behind each value."""
+"""Project-wide constants. See docs/EXPERIMENTS.md for the decisions (D2, D5, D6) behind each value."""
 
 TILE_SIZE = 256  # D5: train and predict at full resolution
 BAND_WIDTH_PX = 5.0  # width of the training band drawn around each centreline
 BUFFER_METRES = 1.0  # challenge metric: buffered centreline F1 at 1 m
 
-# metres_per_pixel (4 decimals, as a string) -> city. Strong inference, see CLAUDE.md "Data facts".
+# metres_per_pixel (4 decimals, as a string) -> city. Strong inference, see docs/EXPERIMENTS.md "Data facts".
 CITY_BY_MPP = {
     "0.2953": "Freetown",
     "0.2954": "Freetown",

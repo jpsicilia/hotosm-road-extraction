@@ -1,6 +1,6 @@
 """Geometry helpers: WKT parsing and rasterisation in the tile pixel frame.
 
-Coordinate convention (CLAUDE.md): (0, 0) is the top-left corner of the tile; pixel (row i, col j)
+Coordinate convention (AGENTS.md): (0, 0) is the top-left corner of the tile; pixel (row i, col j)
 covers [j, j+1) x [i, i+1), so its centre is (j + 0.5, i + 0.5) in (x, y).
 """
 from __future__ import annotations
