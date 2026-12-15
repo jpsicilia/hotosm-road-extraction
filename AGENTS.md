@@ -15,7 +15,8 @@ record of decisions, experiments and submissions.
 - Match the existing style: plain functions, short docstrings that say why, type hints on public functions.
 - Do not refactor, rename or "improve" anything that was not asked for. Mention it instead.
 - Label claims as **Fact** (measured or sourced), **Estimate**, **Inference** or **Hypothesis**. Never present an
-  unverified number as a fact.
+  unverified number as a fact. If something cannot be verified, ask Pablo.
+- Do not install, upgrade or remove packages without asking.
 - Code, comments, docs and commits in English.
 
 ## Environment and commands
@@ -55,8 +56,10 @@ Training runs on Kaggle only (one T4 per session, at most 2 GPU sessions at once
 codespell and nbstripout run in pre-commit only, not in CI.
 
 `tests/test_regression.py` compares the vectoriser and the metric with stored reference values. If it fails, assume a bug
-first. Regenerate the reference (command in its docstring) only when the change is meant to alter results, and say so in
-the commit.
+first. Never regenerate the reference just to make it pass: explain the difference and ask. The command is in its
+docstring.
+
+Tests never download anything: build models with `pretrained=False` and use small synthetic tiles.
 
 ## Architecture
 
@@ -112,6 +115,14 @@ Outside the package:
 - Submission: CSV `ID,geometry,metres_per_pixel` (last column blank), WKT `MULTILINESTRING`, and
   `MULTILINESTRING EMPTY` for empty tiles.
 
+### Gotchas
+
+- scikit-learn 1.9.1 gives different folds from the 1.6.1 pinned here. Do not recompute the folds to compare with past
+  results: read `data/splits/folds.csv`. Python 3.14 has no prebuilt wheel of 1.6.1.
+- `submission_from_probs.py` and `predict.py` start worker processes. In tests, keep them off (`workers=0`).
+- Each probability file takes about 500 MB on disk, and `make submission` writes one more per submission.
+- `kaggle/make_notebook.py` pins kernel versions and best epochs to the original runs.
+
 ## Scientific rules
 
 - **Criterion first.** Write the hypothesis and the adoption criterion of every experiment in `docs/EXPERIMENTS.md`
@@ -123,7 +134,7 @@ Outside the package:
 - **No test leakage.** Never geolocate test tiles, never use OSM or the source dataset for test labels or locations, no
   pseudo-labels on test, no neighbouring test tiles as inference context.
 - **Weights and external data** only with a verified licence, openly available without licence acceptance, and
-  declared (README, "Licences and attribution"). Never ConvNeXt-V2 weights (non-commercial).
+  declared on the forum BEFORE their first use (README, "External data and weights"). Never ConvNeXt-V2 weights (non-commercial).
 - **Metric.** Official score: 0.5 · buffered centreline F1 (micro over lengths, 1 m) + 0.3 · APLS + 0.2 · TOPO. F1 is
   implemented as specified; APLS and TOPO are APPROXIMATIONS, because the official parameters are unpublished. Use the
   **V1** convention (`scripts/diagnose_empty.py`): a tile with empty truth and empty prediction scores 1 in APLS and
@@ -142,7 +153,7 @@ Outside the package:
 ## Commits
 
 - [Conventional Commits](https://www.conventionalcommits.org): `feat:`, `fix:`, `docs:`, `test:`, `ci:`, `chore:`,
-  `style:`. One logical change per commit, with formatting-only changes in their own `style:` commit.
+  `build:`, `style:`. One logical change per commit, with formatting-only changes in their own `style:` commit.
 - Commits written with an assistant end with its `Co-Authored-By:` trailer.
 - Run `make test` and `make lint` before committing. Commit or push only when asked.
 

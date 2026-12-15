@@ -46,6 +46,33 @@ This solution did not reach the top of the leaderboard (see
 [Comparison with top solutions](#comparison-with-top-solutions-and-lessons-learned)). Its value is in a clean,
 leak-free pipeline, a validated local metric and an honest record of what worked and what did not.
 
+## Installation
+
+Linux, with Python 3.13 (the version used on Kaggle and in CI). No GPU is needed for the tests or the example.
+
+```bash
+git clone https://github.com/jpsicilia/hotosm-road-extraction.git && cd hotosm-road-extraction
+python3.13 -m venv .venv
+make install        # the package and the versions recorded on Kaggle
+make test           # 138 tests, 2-3 minutes; 12 need the competition data and are skipped without it
+```
+
+## Minimal example
+
+No data or weights needed: two road lines become the band mask the models learn, the vectoriser turns it back into
+lines, and the metric compares them with the original. Run it with `.venv/bin/python`.
+
+```python
+from roadseg.geometry import band_mask, parse_wkt
+from roadseg.metric import tile_counts
+from roadseg.vectorize import to_wkt, vectorize
+
+truth = parse_wkt("MULTILINESTRING ((0 80, 256 90), (120 84.7, 130 256))")
+pred = vectorize(band_mask(truth))
+print(to_wkt(pred))
+print(f"F1 = {tile_counts(pred, truth, mpp=0.2953).f1:.3f}")  # F1 = 1.000
+```
+
 ## The task and the metric
 
 - **Input:** RGB tiles of 256 × 256 px. Train: 7,246 tiles with labels; test: 4,548 tiles.
@@ -204,12 +231,9 @@ than overfitting to the public leaderboard.
 ## Reproducing
 
 The data is the competition data, not included here. Place `Train.csv`, `Test.csv` and `SampleSubmission.csv`
-in `data/zindi/`.
+in `data/zindi/`, after the [installation](#installation).
 
 ```bash
-python3.13 -m venv .venv && make install    # the package and the versions recorded on Kaggle
-make test                                   # 138 tests, CPU only (12 need the competition data and are skipped without it)
-
 # Train mosaics (CV groups) and EDA
 .venv/bin/python scripts/adjacency.py --train data/zindi/Train.csv --test data/zindi/Test.csv --out data/derived
 .venv/bin/python scripts/eda_csv.py --train data/zindi/Train.csv --test data/zindi/Test.csv \
