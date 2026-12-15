@@ -57,6 +57,10 @@ Training runs on Kaggle only (one T4 per session, at most 2 GPU sessions at once
 
 codespell and nbstripout run in pre-commit only, not in CI.
 
+`tests/test_regression.py` compares the vectoriser and the metric with stored reference values. If it fails, assume a bug
+first. Regenerate the reference (command in its docstring) only when the change is meant to alter results, and say so in
+the commit.
+
 ## Architecture
 
 Data flow: tile → `dataset` → `model` → probability map → threshold → `vectorize` → `submission`, scored by `metric`.
