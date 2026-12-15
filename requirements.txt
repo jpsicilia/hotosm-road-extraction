@@ -17,3 +17,6 @@ pillow
 shapely>=2
 pandas
 networkx
+
+# Not used on Kaggle: reads configs/
+pyyaml

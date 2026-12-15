@@ -1,0 +1,18 @@
+# Submission 13 in results/submissions.csv (public score 0.56038): the best submission whose content is recorded.
+# It is NOT the final one (number 14), whose file is not recorded.
+
+# Test probabilities with 8-way TTA, averaged with equal weights. They are not versioned: see "Rebuild a submission"
+# in the README.
+probs:
+  - outputs/tta/rc/tta/resnet34_test_tta.npz              # ResNet-34, mean of 5 folds (kernel mode tta_rc)
+  - outputs/tta/rc/tta/convnext_small_test_tta.npz        # ConvNeXt-Small, mean of 5 folds (tta_rc)
+  - outputs/tta/dinov2/tta/dinov2_vits14_test_tta.npz     # DINOv2 ViT-S/14, mean of 5 folds (tta_dinov2_b)
+  - outputs/tta/e10_e11/tta/dinov2_vits14_test_tta.npz    # E10: DINOv2 + SpaceNet 3 tiles, fold 0 (tta_e10_e11)
+  - outputs/tta/e10_e11/tta/resnet34_test_tta.npz         # E11: ResNet-34 with the input x2, fold 0 (tta_e10_e11)
+
+threshold: 0.15
+empty_if_max_below: 0.4
+
+out: outputs/reproduced/sub_i/submission.csv
+# Checksum of the local file recorded as sub_i (outputs/sub_i_5m_tta_t015_pmax04/submission.csv)
+sha256: ae70172d344dfec29a1c37f1234fafc0a74b03a7dedbc4c2f9bf2f105bd174e7

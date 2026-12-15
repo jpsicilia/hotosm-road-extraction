@@ -185,7 +185,7 @@ in `data/zindi/`.
 
 ```bash
 python3.13 -m venv .venv && make install    # the package and the versions recorded on Kaggle
-make test                                   # 136 tests, CPU only (12 need the competition data and are skipped without it)
+make test                                   # 138 tests, CPU only (12 need the competition data and are skipped without it)
 
 # Train mosaics (CV groups) and EDA
 .venv/bin/python scripts/adjacency.py --train data/zindi/Train.csv --test data/zindi/Test.csv --out data/derived
@@ -241,6 +241,39 @@ Offline, on CPU, from the saved probabilities:
     --empty-if-max-below 0.4 --out submission.csv
 ```
 
+### Rebuild a submission
+
+```bash
+make submission        # CPU, about 1 minute; the same as CONFIG=configs/sub_i.yaml
+```
+
+This averages the saved test probabilities, applies the threshold and the empty-tile rule, writes
+`outputs/reproduced/sub_i/submission.csv` and checks its SHA-256. [`configs/sub_i.yaml`](configs/sub_i.yaml) describes
+submission 13 (public 0.56038), the best one whose content is recorded. The file of the final submission (number 14) is
+not recorded, so this does not rebuild it.
+
+**The probabilities are not in this repository** and are not published: they are five files of about 500 MB each, and
+they stay in `outputs/`, which git ignores. To get them, run these kernels under your own Kaggle account, in this order:
+
+1. Train the models: `full` and then `probs`, `convnext`, `dinov2`, `folds_resnet34`, `folds_convnext` and
+   `folds_dinov2`. For the two extra members, `spacenet_prep` and then `e10`, and `e11`.
+2. In `kaggle/make_notebook.py`, set the kernel versions (`TTA_SOURCES`, `SPACENET_VERSION`) and the best epochs
+   (`_FOLD0`, `_FOLD_EPOCHS`, `TTA_MODES`) to those of your runs: they are pinned to mine.
+3. Run the test-time augmentation kernels and download their outputs:
+
+   | Mode | Download to | Files |
+   | --- | --- | --- |
+   | `tta_rc` | `outputs/tta/rc/` | ResNet-34 and ConvNeXt-Small, mean of 5 folds |
+   | `tta_dinov2_b` | `outputs/tta/dinov2/` | DINOv2, mean of 5 folds |
+   | `tta_e10_e11` | `outputs/tta/e10_e11/` | E10 and E11, fold 0 |
+
+   ```bash
+   kaggle kernels output <OWNER>/hotosm-roadseg-tta-rc -p outputs/tta/rc
+   ```
+
+`data/zindi/Test.csv` is also needed, for the tile IDs. If you train the models again, expect small differences in the
+probabilities: the CSV is still written, but the SHA-256 check will probably fail.
+
 Seeds are fixed (`--seed 42`). Note that the fold assignment depends on the scikit-learn version. The Kaggle
 image used here gives validation folds of 1,470 / 1,370 / 1,355 / 1,589 / 1,462 tiles, and the fold kernels
 assert that partition before training. The partition itself is in [`data/splits/folds.csv`](data/splits/README.md).
@@ -266,7 +299,8 @@ scripts/          main pipeline: EDA, mosaics, offline tuning, ensembles, diagno
   experiments/      one-off scripts for single experiments (E01, E13, joint and per-city tuning,
                     mosaic vectorisation, edge mosaics, label overlays)
 tests/            pytest suite (CPU)
-Makefile          install, lint, format, test: the commands CI runs
+Makefile          install, lint, format, test, submission
+configs/          the settings of a submission, one YAML file each
 kaggle/           notebook generator and code upload script (notebooks are generated, not versioned)
   checks/           DINOv3 download check (no token, gating or licence acceptance)
 docs/EXPERIMENTS.md   full experiment log

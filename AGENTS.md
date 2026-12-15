@@ -94,7 +94,7 @@ Outside the package:
 
 - `scripts/`: the main pipeline. EDA (`eda_csv.py`), train mosaics (`adjacency.py`), offline tuning and diagnosis
   (`tune_offline.py`, `diagnose_empty.py`), ensembles (`ensemble_probs.py`, `oof_probs.py`, `weight_search.py`) and
-  submissions (`submission_from_probs.py`).
+  submissions (`submission_from_probs.py`; `reproduce_submission.py` rebuilds one from a file in `configs/`).
 - `scripts/experiments/`: one-off experiment scripts. They compute `ROOT` three levels up and import `diagnose_empty`
   from `scripts/`.
 - `kaggle/make_notebook.py --mode <mode>` generates one notebook per run into `kaggle/notebook*/` (not versioned);
