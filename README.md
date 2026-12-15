@@ -24,6 +24,24 @@ Public score over time: **0.187 → 0.504 → 0.520 → 0.536 → 0.554 → 0.56
 (starter → own U-Net at the right threshold → ensembles → test-time augmentation → empty-tile rule → final
 submission; see [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md#5-submissions)).
 
+### Final submissions
+
+Two submissions were selected for the private leaderboard. `sub_k` gave the official result.
+
+| | `sub_k` (official result) | `sub_i` |
+| --- | --- | --- |
+| Zindi ID | `sz91JxUe` | `tghXDpfX` |
+| Models, 5 folds each, with 8-way TTA | ResNet-34, ConvNeXt-S, DINOv2 ViT-S/14 | ResNet-34, ConvNeXt-S, DINOv2 ViT-S/14 |
+| Extra models, fold 0 only | E12: DINOv3 ViT-L/16 SAT-493M, **without** TTA | E10: DINOv2 + SpaceNet 3, and E11: ResNet-34 with the input ×2, with TTA |
+| Public score | 0.56726 | 0.56038 |
+| Private score | **0.53698** | 0.53277 |
+| Settings | [`configs/sub_k.yaml`](configs/sub_k.yaml) | [`configs/sub_i.yaml`](configs/sub_i.yaml) |
+| SHA-256 of the CSV | `ac4ed330f89a43e64addc2b5b691bccf79de6cd8ccfddf92211167efde91ae08` | `ae70172d344dfec29a1c37f1234fafc0a74b03a7dedbc4c2f9bf2f105bd174e7` |
+
+Both average their models with equal weights and use the same threshold (0.15) and empty-tile rule (0.4). Both files
+can be [rebuilt byte for byte](#rebuild-a-submission) from the saved probabilities. **DINOv3, used in `sub_k`, was
+declared late on the competition forum**: see [External data and weights](#external-data-and-weights).
+
 This solution did not reach the top of the leaderboard (see
 [Comparison with top solutions](#comparison-with-top-solutions-and-lessons-learned)). Its value is in a clean,
 leak-free pipeline, a validated local metric and an honest record of what worked and what did not.
@@ -46,13 +64,15 @@ leak-free pipeline, a validated local metric and an honest record of what worked
 ```mermaid
 flowchart LR
     tile["RGB tile<br/>256 × 256 px"] --> tta["8-way TTA"]
-    tta --> r["ResNet-34 U-Net<br/>5 folds"]
-    tta --> c["ConvNeXt-S U-Net<br/>5 folds"]
-    tta --> d["DINOv2 ViT-S/14<br/>448 px, 5 folds"]
-    r --> mean["Mean probability map<br/>equal weights"]
-    c --> mean
-    d --> mean
-    mean --> rule{"max probability<br/>below 0.4?"}
+    tta --> r["ResNet-34<br/>5 folds"]
+    tta --> c["ConvNeXt-S<br/>5 folds"]
+    tta --> d["DINOv2 ViT-S/14<br/>5 folds"]
+    tile -- "no TTA" --> e12["E12: DINOv3 ViT-L/16<br/>fold 0"]
+    tta --> e10["E10: DINOv2 + SpaceNet 3<br/>fold 0"]
+    tta --> e11["E11: ResNet-34, input ×2<br/>fold 0"]
+    r & c & d & e12 --> k["sub_k (official final)<br/>mean of 4 maps"]
+    r & c & d & e10 & e11 --> i["sub_i (second final)<br/>mean of 5 maps"]
+    k & i --> rule{"max probability<br/>below 0.4?"}
     rule -- yes --> empty["MULTILINESTRING EMPTY"]
     rule -- no --> thr["Threshold 0.15"]
     thr --> skel["Skeleton +<br/>sub-pixel centring"]
@@ -73,9 +93,12 @@ flowchart LR
 4. **Models** (U-Net style segmentation, BCE + Dice, AdamW + one-cycle, fixed seeds):
    - ResNet-34 U-Net (torchvision ImageNet weights);
    - ConvNeXt-Small U-Net (ImageNet-22k → 1k);
-   - DINOv2 ViT-S/14 at 448 px with a light decoder and shallow full-resolution CNN skips.
-5. **Ensemble.** 5 folds per encoder × 3 encoders, with **8-way dihedral test-time augmentation**, averaged with
-   equal weights. Weighted averages never beat equal weights by the required margin.
+   - DINOv2 ViT-S/14 at 448 px with a light decoder and shallow full-resolution CNN skips;
+   - extra members trained on fold 0 only: DINOv3 ViT-L/16 SAT-493M (E12, in `sub_k`), DINOv2 with SpaceNet 3 tiles in
+     each batch (E10) and ResNet-34 with the input ×2 (E11), both in `sub_i`.
+5. **Ensemble.** 5 folds per encoder × 3 encoders, with **8-way dihedral test-time augmentation**, plus the extra
+   members, averaged with equal weights. E12 passed its adoption criterion on fold 0. E10 and E11 did not pass theirs;
+   `sub_i` includes them all the same, as a candidate submission. Weighted averages never beat equal weights by the required margin.
 6. **Post-processing on the probability maps:**
    - pixel threshold 0.15, chosen on the out-of-fold predictions;
    - **empty-tile rule:** a tile whose maximum probability is below 0.4 is predicted empty.
@@ -118,13 +141,13 @@ Each criterion was fixed **before** the run (usually "+0.003 over the current be
 | E09 | Multitask road-orientation head (Batra et al., 2019) | Rejected: F1 up, APLS down |
 | E10 | SpaceNet 3 Roads as extra training data (31 % of each batch) | Rejected: no net gain |
 | E11 | Input upscaled ×2 (512 px) | Rejected |
-| — | E10 + E11 as extra ensemble members | Rejected (+0.002 < +0.003) |
+| — | E10 + E11 as extra ensemble members | Rejected (+0.002 < +0.003), but submitted as a candidate and part of `sub_i` |
 | Diag. | Error breakdown by empty / non-empty tiles → V1 metric, max-probability rule | **Adopted** (public 0.560) |
 | — | Vectorising stitched mosaics | Rejected (+0.001), and would need neighbouring test tiles |
 | E13 | Empty-tile classifier on probability features | Rejected: the max probability alone is as good (AUC 0.940) |
 | — | 1,680-config post-processing search, nested CV | Rejected (+0.00001): already at the optimum |
 | — | Per-city threshold and line shift | Rejected (+0.0006) |
-| E12 | DINOv3 ViT-L/16 pretrained on satellite imagery (SAT-493M) | **Passed** (+0.007 to +0.009 with TTA on fold 0), but folds 1–4, prepared for the quota refresh of 11 Dec, were never launched before the deadline |
+| E12 | DINOv3 ViT-L/16 pretrained on satellite imagery (SAT-493M) | **Passed** (+0.007 to +0.009 with TTA on fold 0), but folds 1–4, prepared for the quota refresh of 11 Dec, were never launched before the deadline. The fold-0 model is in `sub_k` |
 | E14–E16 | Soft centre-line second head; no city weights; DINOv3 + ResNet-34 branch | Implemented and tested on CPU, not run |
 
 ## Comparison with top solutions and lessons learned
@@ -244,29 +267,31 @@ Offline, on CPU, from the saved probabilities:
 ### Rebuild a submission
 
 ```bash
-make submission        # CPU, about 1 minute; the same as CONFIG=configs/sub_i.yaml
+make submission                               # both finals, on CPU, about 1 minute each
+make submission CONFIG=configs/sub_k.yaml     # only one
 ```
 
 This averages the saved test probabilities, applies the threshold and the empty-tile rule, writes
-`outputs/reproduced/sub_i/submission.csv` and checks its SHA-256. The byte-for-byte match is verified with Python 3.13,
-the version of the Kaggle image, and the versions in `requirements.txt`. [`configs/sub_i.yaml`](configs/sub_i.yaml) describes
-submission 13 (public 0.56038), the best one whose content is recorded. The file of the final submission (number 14) is
-not recorded, so this does not rebuild it.
+`outputs/reproduced/<name>/submission.csv` and checks its SHA-256. The byte-for-byte match is verified with Python 3.13,
+the version of the Kaggle image, and the versions in `requirements.txt`.
+The settings are in [`configs/sub_k.yaml`](configs/sub_k.yaml) and [`configs/sub_i.yaml`](configs/sub_i.yaml).
 
-**The probabilities are not in this repository** and are not published: they are five files of about 500 MB each, and
+**The probabilities are not in this repository** and are not published: they are six files of about 500 MB each, and
 they stay in `outputs/`, which git ignores. To get them, run these kernels under your own Kaggle account, in this order:
 
 1. Train the models: `full` and then `probs`, `convnext`, `dinov2`, `folds_resnet34`, `folds_convnext` and
-   `folds_dinov2`. For the two extra members, `spacenet_prep` and then `e10`, and `e11`.
+   `folds_dinov2`. For the extra members, `e12_b` (`sub_k`), and
+   `spacenet_prep`, then `e10`, and `e11` (`sub_i`).
 2. In `kaggle/make_notebook.py`, set the kernel versions (`TTA_SOURCES`, `SPACENET_VERSION`) and the best epochs
    (`_FOLD0`, `_FOLD_EPOCHS`, `TTA_MODES`) to those of your runs: they are pinned to mine.
-3. Run the test-time augmentation kernels and download their outputs:
+3. Run the test-time augmentation kernels and download these outputs:
 
    | Mode | Download to | Files |
    | --- | --- | --- |
    | `tta_rc` | `outputs/tta/rc/` | ResNet-34 and ConvNeXt-Small, mean of 5 folds |
    | `tta_dinov2_b` | `outputs/tta/dinov2/` | DINOv2, mean of 5 folds |
    | `tta_e10_e11` | `outputs/tta/e10_e11/` | E10 and E11, fold 0 |
+   | `e12_b` (training, no TTA) | `outputs/e12/` | E12, fold 0 |
 
    ```bash
    kaggle kernels output <OWNER>/hotosm-roadseg-tta-rc -p outputs/tta/rc
@@ -321,16 +346,24 @@ results/          the 14 submissions and their scores
     - road labels © OpenStreetMap contributors, **ODbL** ([copyright](https://www.openstreetmap.org/copyright)).
 
   The source dataset was only linked for attribution; it was never used for training or for test labels.
-- **Declarations:** All pretrained weights and external data were declared on the competition forum,
-  in the thread 'Pretrained model disclosure (Pablo_Sicilia)': ResNet-34 and DINOv2-S on 4 Dec, ConvNeXt-S on 6 Dec, SpaceNet 3 on 8 Dec, DINOv3 on 10 Dec.
-- **Pretrained weights** (all openly downloadable without licence acceptance):
-  - torchvision ResNet-34 ImageNet: BSD-3-Clause.
-  - ConvNeXt-Small `convnext_small.fb_in22k_ft_in1k` (ConvNeXt V1): MIT (facebookresearch/ConvNeXt).
-  - DINOv2 ViT-S/14 `vit_small_patch14_dinov2.lvd142m`: Apache 2.0.
-  - DINOv3 ViT-L/16 SAT-493M `vit_large_patch16_dinov3.sat493m` (E12 only): DINOv3 License (Meta). The timm copy was
-    verified to download without a token: see `kaggle/checks/dinov3_download_check.ipynb`.
-- **External data:** SpaceNet 3 Roads (Khartoum, Shanghai, Las Vegas), CC BY-SA 4.0, used in E10 only (not in the
-  final submissions).
+
+### External data and weights
+
+| What | Used in | Licence | Declared on the forum |
+| --- | --- | --- | --- |
+| ResNet-34 ImageNet (torchvision) | both finals | BSD-3-Clause | 4 Dec 2026 |
+| DINOv2 ViT-S/14 `vit_small_patch14_dinov2.lvd142m` | both finals | Apache 2.0 | 4 Dec 2026 |
+| ConvNeXt-Small `convnext_small.fb_in22k_ft_in1k` (V1) | both finals | MIT (facebookresearch/ConvNeXt) | 6 Dec 2026 |
+| SpaceNet 3 Roads: Khartoum, Shanghai, Las Vegas (external data) | E10, in `sub_i` | CC BY-SA 4.0 | 8 Dec 2026 |
+| DINOv3 ViT-L/16 SAT-493M `vit_large_patch16_dinov3.sat493m` | E12, in `sub_k` | DINOv3 License (Meta) | **15 Dec 2026 (late, after use)** |
+
+- The declarations are in the forum thread 'Pretrained model disclosure (Pablo_Sicilia)'. **DINOv3 was declared late:**
+  E12 was trained on 10 Dec and is part of `sub_k`, the official result, but the declaration was posted on 15 Dec, after
+  the competition had closed (13 Dec). Earlier versions of this repository gave 10 Dec as its date; that was wrong.
+- All the weights can be downloaded without accepting a licence. For DINOv3 this was checked for the timm copy: see
+  `kaggle/checks/dinov3_download_check.ipynb`.
+- As the DINOv3 License requires for published results: this work uses DINOv3, by Meta AI. Its weights are not
+  redistributed here.
 
 ## How to cite
 

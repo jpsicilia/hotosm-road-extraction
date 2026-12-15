@@ -11,5 +11,5 @@ number,zindi_id,file,content,public_score,private_score
 10,3emipNeM,sub_f,"Trio + 8-way TTA, thr 0.10",0.55397,
 11,X7xxZxbK,sub_g,"Trio + TTA, thr 0.15",0.55420,
 12,MoCeNo1V,sub_h,"Trio + TTA + E10 and E11 fold 0 (TTA), thr 0.175",0.55500,
-13,tghXDpfX,sub_i,"sub_h + ""empty if max probability < 0.4"", thr 0.15",0.56038,
-14,,,Final submission (best public score); its exact file is not recorded,0.56726,0.53698
+13,tghXDpfX,sub_i,"sub_h + ""empty if max probability < 0.4"", thr 0.15",0.56038,0.53277
+14,sz91JxUe,sub_k,"Trio + TTA + E12 (DINOv3) fold 0 without TTA, ""empty if max probability < 0.4"", thr 0.15",0.56726,0.53698

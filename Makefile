@@ -1,5 +1,5 @@
 # install, lint and test are the commands CI runs. Uses .venv when it exists, otherwise the active Python.
-CONFIG ?= configs/sub_i.yaml
+CONFIG ?= configs/sub_k.yaml configs/sub_i.yaml
 PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python)
 
 .PHONY: install lint format test test-one submission
@@ -16,4 +16,4 @@ test:
 test-one:
 	$(PYTHON) -m pytest $(TEST)
 submission:
-	$(PYTHON) scripts/reproduce_submission.py --config $(CONFIG)
+	set -e; for c in $(CONFIG); do $(PYTHON) scripts/reproduce_submission.py --config $$c; done

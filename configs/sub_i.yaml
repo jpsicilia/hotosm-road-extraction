@@ -1,5 +1,5 @@
-# Submission 13 in results/submissions.csv (public score 0.56038): the best submission whose content is recorded.
-# It is NOT the final one (number 14), whose file is not recorded.
+# Submission 13 (Zindi ID tghXDpfX): public 0.56038, private 0.53277. One of the two finals; the official result came
+# from the other one, configs/sub_k.yaml.
 
 # Test probabilities with 8-way TTA, averaged with equal weights. They are not versioned: see "Rebuild a submission"
 # in the README.
@@ -14,5 +14,5 @@ threshold: 0.15
 empty_if_max_below: 0.4
 
 out: outputs/reproduced/sub_i/submission.csv
-# Checksum of the local file recorded as sub_i (outputs/sub_i_5m_tta_t015_pmax04/submission.csv)
+# Checksum of the file downloaded from Zindi
 sha256: ae70172d344dfec29a1c37f1234fafc0a74b03a7dedbc4c2f9bf2f105bd174e7

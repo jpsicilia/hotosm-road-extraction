@@ -36,7 +36,7 @@ Conventions used below:
 | D2 | Validation: `StratifiedGroupKFold`, 5 folds, groups = the train mosaics (so neighbouring tiles never sit on both sides of a split), stratified by city. Fold 0 day to day, all 5 folds to pick finals and thresholds. |
 | D5 | Train and predict at the native 256 px (the starter's 128 px round trip shifts lines by ~0.5 px). |
 | D6 | City sampling weights (Freetown 0.95, Nairobi 2.3, Stellenbosch 2.4); dihedral and colour augmentation. |
-| D7 | Only openly available pretrained weights that need no licence acceptance: torchvision ResNet-34, ConvNeXt-Small V1, DINOv2 ViT-S/14, later DINOv3 ViT-L/16 SAT-493M (timm copy, verified to download without a token). Never ConvNeXt-V2 (non-commercial weights). All pretrained weights and external data were declared on the competition forum, in the thread 'Pretrained model disclosure (Pablo_Sicilia)': ResNet-34 and DINOv2-S on 4 Dec, ConvNeXt-S on 6 Dec, SpaceNet 3 on 8 Dec, DINOv3 on 10 Dec. The first post (4 Dec, 09:42) declared ResNet-34 (torchvision ImageNet weights) and DINOv2-S; each later entry is a reply in the same thread. |
+| D7 | Only openly available pretrained weights that need no licence acceptance: torchvision ResNet-34, ConvNeXt-Small V1, DINOv2 ViT-S/14, later DINOv3 ViT-L/16 SAT-493M (timm copy, verified to download without a token). Never ConvNeXt-V2 (non-commercial weights). All pretrained weights and external data were declared on the competition forum, in the thread 'Pretrained model disclosure (Pablo_Sicilia)': ResNet-34 and DINOv2-S on 4 Dec, ConvNeXt-S on 6 Dec, SpaceNet 3 on 8 Dec, **DINOv3 on 15 Dec: late, after its use in E12 (10 Dec) and after the close (13 Dec)**. The first post (4 Dec, 09:42) declared ResNet-34 (torchvision ImageNet weights) and DINOv2-S; each later entry is a reply in the same thread. |
 | Rules | No test-label leakage: never geolocate test tiles, never use OSM or the source dataset for test, no pseudo-labels on test, no neighbouring test tiles as inference context. All seeds fixed. |
 
 ## 3. Experiments
@@ -136,14 +136,17 @@ mean of the 5 fold models.
 | 11 | X7xxZxbK | sub_g | Trio + TTA, thr 0.15 | 0.55420 |
 | 12 | MoCeNo1V | sub_h | Trio + TTA + E10 and E11 fold 0 (TTA), thr 0.175 | 0.55500 |
 | 13 | tghXDpfX | sub_i | sub_h + "empty if max probability < 0.4", thr 0.15 | 0.56038 |
-| 14 | — | — | Final submission (best public score); its exact file is not recorded | **0.56726** |
+| 14 | sz91JxUe | sub_k | Trio + TTA + E12 (DINOv3) fold 0 without TTA, "empty if max probability < 0.4", thr 0.15 | **0.56726** |
 
 Two observations: twice the lower threshold beat the local optimum on the public leaderboard (E04 0.05 vs 0.20,
 e08 0.05 vs 0.25), which led to the rule "thr 0.05 without TTA"; and adding a single fold of DINOv2 (sub_b)
 scored as well as all five folds (sub_c), a difference within noise.
 
+The two submissions selected for the private leaderboard were 13 and 14. Their CSV files, downloaded from Zindi, are
+identical to the local `sub_i` and `sub_k`, and both were rebuilt byte for byte from the saved probabilities.
 
-- Final private score **0.53698**, rank **186** (subject to Zindi's review
+- Submission 13 (`sub_i`, includes E10, trained with SpaceNet 3): private 0.53277.
+- Submission 14 (`sub_k`, includes E12, DINOv3), the official result: private **0.53698**, rank **186** (subject to Zindi's review
   until 3 January 2027).
 - Public → private drop of the final submission: 0.56726 → 0.53698 (−0.030); top of the leaderboard: −0.001
   to −0.039.
